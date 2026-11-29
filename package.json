@@ -1,0 +1,33 @@
+{
+  "name": "animation-engine",
+  "version": "1.0.0",
+  "description": "engine from animation 3D characters",
+  "homepage": "https://github.com/Gabryelf/Animation-Engine#readme",
+  "bugs": {
+    "url": "https://github.com/Gabryelf/Animation-Engine/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gabryelf/Animation-Engine.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}
