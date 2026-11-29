@@ -1,60 +1,35 @@
 // src/config/ConfigManager.ts
-import * as fs from 'fs/promises';
-import * as path from 'path';
-import { ICharacterConfig, IAnimationConfig } from '../core/interfaces/ICharacter';
+import { ICharacterConfig, IAnimationClipData } from '../core/interfaces/ICharacter';
+import { IConfigStorage } from './storage/IConfigStorage';
 
 export class ConfigManager {
-    private configDir: string;
+  constructor(private readonly storage: IConfigStorage) {}
 
-    constructor(configDir: string = './configs') {
-        this.configDir = configDir;
-        this.ensureConfigDir();
-    }
+  private charKey(id: string) { return `character_${id}.json`; }
+  private animKey(id: string) { return `animation_${id}.json`; }
 
-    private async ensureConfigDir(): Promise<void> {
-        try {
-            await fs.mkdir(this.configDir, { recursive: true });
-        } catch (error) {
-            console.error('Error creating config directory:', error);
-        }
-    }
-
-    public async saveCharacterConfig(config: ICharacterConfig): Promise<void> {
-        const filePath = path.join(this.configDir, `character_${config.id}.json`);
-        await fs.writeFile(filePath, JSON.stringify(config, null, 2));
-    }
-
-    public async loadCharacterConfig(id: string): Promise<ICharacterConfig | null> {
-        try {
-            const filePath = path.join(this.configDir, `character_${id}.json`);
-            const data = await fs.readFile(filePath, 'utf-8');
-            return JSON.parse(data);
-        } catch (error) {
-            console.error('Error loading character config:', error);
-            return null;
-        }
-    }
-
-    public async saveAnimationConfig(config: IAnimationConfig): Promise<void> {
-        const filePath = path.join(this.configDir, `animation_${config.id}.json`);
-        await fs.writeFile(filePath, JSON.stringify(config, null, 2));
-    }
-
-    public async loadAnimationConfig(id: string): Promise<IAnimationConfig | null> {
-        try {
-            const filePath = path.join(this.configDir, `animation_${id}.json`);
-            const data = await fs.readFile(filePath, 'utf-8');
-            return JSON.parse(data);
-        } catch (error) {
-            console.error('Error loading animation config:', error);
-            return null;
-        }
-    }
-
-    public async listCharacterConfigs(): Promise<string[]> {
-        const files = await fs.readdir(this.configDir);
-        return files
-            .filter(f => f.startsWith('character_') && f.endsWith('.json'))
-            .map(f => f.replace('character_', '').replace('.json', ''));
-    }
+  async saveCharacter(config: ICharacterConfig): Promise<void> {
+    await this.storage.save(this.charKey(config.id), config);
+  }
+  async loadCharacter(id: string): Promise<ICharacterConfig | null> {
+    return this.storage.load<ICharacterConfig>(this.charKey(id));
+  }
+  async saveAnimation(clip: IAnimationClipData): Promise<void> {
+    await this.storage.save(this.animKey(clip.id), clip);
+  }
+  async loadAnimation(id: string): Promise<IAnimationClipData | null> {
+    return this.storage.load<IAnimationClipData>(this.animKey(id));
+  }
+  async listCharacters(): Promise<string[]> {
+    return (await this.storage.list('character_')).map((n) =>
+      n.replace('character_', '').replace('.json', ''),
+    );
+  }
+  async listAnimations(): Promise<string[]> {
+    return (await this.storage.list('animation_')).map((n) =>
+      n.replace('animation_', '').replace('.json', ''),
+    );
+  }
+  async removeCharacter(id: string) { await this.storage.remove(this.charKey(id)); }
+  async removeAnimation(id: string) { await this.storage.remove(this.animKey(id)); }
 }
