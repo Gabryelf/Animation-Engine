@@ -170,7 +170,11 @@ export class AnimationMixer {
   }
 
   public getActiveClipIds(): string[] {
-    return [...this.active.keys()];
+    const out: string[] = [];
+    for (const [id, a] of this.active) {
+      if (a.playing && a.weight > 0) out.push(id);
+    }
+    return out;
   }
 }
 

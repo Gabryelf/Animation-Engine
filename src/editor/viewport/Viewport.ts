@@ -5,12 +5,16 @@ import { HumanoidCharacter } from '@/characters/humanoid/HumanoidCharacter';
 import { EditorState, StateChangeKind } from '@/editor/state/EditorState';
 import { BodySlot, IBodyPartConfig } from '@/core/interfaces/ICharacter';
 
+/** Снимок конфига для детекта изменений. */
+function clone<T>(v: T): T { return JSON.parse(JSON.stringify(v)); }
+
 export class Viewport {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
   character: HumanoidCharacter;
+
   private clock = new THREE.Clock();
   private selectionHelper: THREE.BoxHelper | null = null;
   private lastPartSnapshots = new Map<BodySlot, string>();
@@ -36,12 +40,11 @@ export class Viewport {
     this.controls.target.set(0, 1.2, 0);
     this.controls.enableDamping = true;
 
-    this.character = new HumanoidCharacter(state.getConfig() as any, this.scene);
+    this.character = this.buildCharacter();
     this.scene.add(this.character.getMesh());
     this.character.getMixer().play('idle', 0);
 
     this.snapshotParts();
-
     state.subscribe((kind) => this.onState(kind));
 
     this.resize();
@@ -49,32 +52,48 @@ export class Viewport {
     this.animate();
   }
 
+  /** Публичный метод — используется AnimationPanel. */
+  public playClip(id: string, fadeIn = 0.2) {
+    this.character.getMixer().play(id, fadeIn);
+    this.state.setPlaying(id);
+  }
+
+  public stopAll(fadeOut = 0.2) {
+    this.character.getMixer().stop(undefined, fadeOut);
+    this.state.setPlaying(null);
+  }
+
+  private buildCharacter(): HumanoidCharacter {
+    return new HumanoidCharacter(clone(this.state.getConfig()), this.scene);
+  }
+
   private snapshotParts() {
     this.lastPartSnapshots.clear();
-    for (const p of this.character.getConfig().bodyParts) {
+    for (const p of this.state.getConfig().bodyParts) {
       this.lastPartSnapshots.set(p.slot, JSON.stringify(p));
     }
   }
 
   private onState(kind: StateChangeKind) {
-    if (kind === 'structure') {
-      this.rebuildAll();
-    } else {
-      this.applyPartChanges();
-    }
+    if (kind === 'structure') this.rebuildAll();
+    else this.applyPartChanges();
     this.updateSelectionHelper();
   }
 
   private rebuildAll() {
-    this.scene.remove(this.character.getMesh());
+    const playing = this.state.getPlayingClipId();
     this.character.dispose();
-    this.character = new HumanoidCharacter(this.state.getConfig() as any, this.scene);
+    this.character = this.buildCharacter();
     this.scene.add(this.character.getMesh());
-    this.character.getMixer().play('idle', 0);
+    if (playing && this.character.getMixer().hasClip(playing)) {
+      this.character.getMixer().play(playing, 0);
+    } else {
+      this.character.getMixer().play('idle', 0);
+      this.state.setPlaying('idle');
+    }
     this.snapshotParts();
   }
 
-  /** Точечно пересобирает только те меши, чей конфиг реально изменился. */
   private applyPartChanges() {
     for (const p of this.state.getConfig().bodyParts) {
       const snap = JSON.stringify(p);
@@ -85,7 +104,7 @@ export class Viewport {
   }
 
   private rebuildPart(partConfig: IBodyPartConfig) {
-    this.character.replacePart(partConfig);
+    this.character.replacePart(clone(partConfig));
   }
 
   private updateSelectionHelper() {

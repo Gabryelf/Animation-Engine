@@ -6,6 +6,7 @@ export class TimelinePanel {
   readonly root: HTMLElement;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
+  private header: HTMLElement;
 
   constructor(private readonly state: EditorState) {
     this.root = el('div', {
@@ -14,10 +15,11 @@ export class TimelinePanel {
         display:flex;flex-direction:column;
       `,
     });
-    const header = el('div', {
+
+    this.header = el('div', {
       style: 'padding:6px 12px;font:600 12px system-ui;color:#9aa3b2;border-bottom:1px solid #2a2f38;',
     });
-    this.root.appendChild(header);
+    this.root.appendChild(this.header);
 
     this.canvas = el('canvas', { style: 'flex:1;width:100%;display:block;' });
     this.root.appendChild(this.canvas);
@@ -25,7 +27,7 @@ export class TimelinePanel {
 
     state.subscribe(() => {
       const clip = state.getSelectedClip();
-      header.textContent = clip
+      this.header.textContent = clip
         ? `Timeline — ${clip.name} (${clip.duration}s, ${clip.loop ? 'loop' : 'once'}, ${clip.tracks.length} tracks)`
         : 'Timeline — no clip selected';
       this.draw();
@@ -47,6 +49,7 @@ export class TimelinePanel {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
+    // clip — это IAnimationClipData (данные из state), не AnimationClip.
     const clip = this.state.getSelectedClip();
     if (!clip) return;
 
@@ -54,7 +57,7 @@ export class TimelinePanel {
     const usableW = w - padding * 2;
     const pxPerSec = usableW / clip.duration;
 
-    // Линейка
+    // --- Линейка ---
     ctx.strokeStyle = '#2a2f38';
     ctx.fillStyle = '#8b93a1';
     ctx.font = '10px ui-monospace,monospace';
@@ -77,10 +80,12 @@ export class TimelinePanel {
       ctx.fillText(t.toFixed(2), x + 3, 11);
     }
 
-    // Дорожки
+    // --- Дорожки ---
     const rowH = Math.max(18, (h - 16) / Math.max(1, clip.tracks.length));
+
     clip.tracks.forEach((track, ti) => {
       const y = 16 + ti * rowH + rowH / 2;
+
       // подпись дорожки
       ctx.fillStyle = '#c9ced6';
       ctx.font = '11px system-ui';
@@ -93,7 +98,7 @@ export class TimelinePanel {
       ctx.lineTo(w - padding, y);
       ctx.stroke();
 
-      // ключи
+      // ключи — track это IAnimationTrackData, поле keyframes публичное
       for (const kf of track.keyframes) {
         const x = padding + kf.time * pxPerSec;
         ctx.fillStyle = '#ffcc00';
@@ -103,7 +108,7 @@ export class TimelinePanel {
       }
     });
 
-    // курсор
+    // --- Курсор ---
     const cursorX = padding + this.state.getCursorTime() * pxPerSec;
     ctx.strokeStyle = '#3a6ec7';
     ctx.lineWidth = 1.5;

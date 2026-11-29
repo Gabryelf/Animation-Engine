@@ -2,19 +2,21 @@
 import type { Vec3 } from '../math/vec3';
 
 export interface ICharacterConfig {
-  /** Версия схемы конфига — критично для миграций. */
-  version: 1;
-  id: string;
-  name: string;
-  type: 'humanoid' | 'animal' | 'monster';
-  bodyParts: IBodyPartConfig[];
-  animations: IAnimationClipData[];
-}
+    /** Версия схемы конфига — критично для миграций. */
+    version: number;
+    id: string;
+    name: string;
+    type: 'humanoid' | 'animal' | 'monster';
+    bodyParts: IBodyPartConfig[];
+    animations: IAnimationClipData[];
+  }
 
 export interface IBodyPartConfig {
   id: string;
   type: string;
   slot: BodySlot;
+  /** К какому слоту крепится. Если не задан — к корню (hips). */
+  parent?: BodySlot;
   geometry: {
     type: 'box' | 'sphere' | 'cylinder' | 'custom';
     params: Record<string, number>;
@@ -31,17 +33,32 @@ export interface IBodyPartConfig {
 }
 
 export enum BodySlot {
-  HEAD = 'head',
-  TORSO = 'torso',
-  LEFT_ARM = 'left_arm',
-  RIGHT_ARM = 'right_arm',
-  LEFT_LEG = 'left_leg',
-  RIGHT_LEG = 'right_leg',
-  WEAPON = 'weapon',
-  HELMET = 'helmet',
-  ARMOR = 'armor',
-  ACCESSORY = 'accessory',
-}
+    HIPS = 'hips',
+    TORSO = 'torso',
+    NECK = 'neck',
+    HEAD = 'head',
+  
+    LEFT_UPPER_ARM = 'left_upper_arm',
+    LEFT_FOREARM   = 'left_forearm',
+    LEFT_HAND      = 'left_hand',
+  
+    RIGHT_UPPER_ARM = 'right_upper_arm',
+    RIGHT_FOREARM   = 'right_forearm',
+    RIGHT_HAND      = 'right_hand',
+  
+    LEFT_THIGH  = 'left_thigh',
+    LEFT_SHIN   = 'left_shin',
+    LEFT_FOOT   = 'left_foot',
+  
+    RIGHT_THIGH = 'right_thigh',
+    RIGHT_SHIN  = 'right_shin',
+    RIGHT_FOOT  = 'right_foot',
+  
+    WEAPON = 'weapon',
+    HELMET = 'helmet',
+    ARMOR = 'armor',
+    ACCESSORY = 'accessory',
+  }
 
 export enum AnimationType {
   IDLE = 'idle',

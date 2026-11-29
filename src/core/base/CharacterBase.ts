@@ -1,6 +1,8 @@
 // src/core/base/CharacterBase.ts
 import * as THREE from 'three';
-import { ICharacterConfig, IAnimationClipData, BodySlot } from '../interfaces/ICharacter';
+import {
+  ICharacterConfig, IAnimationClipData, IBodyPartConfig, BodySlot,
+} from '../interfaces/ICharacter';
 import { BodyPartBase } from './BodyPartBase';
 import { AnimationMixer, MixerTarget } from '../../animations/AnimationMixer';
 import { AnimationClip } from '../../animations/AnimationClip';
@@ -22,11 +24,8 @@ export abstract class CharacterBase implements MixerTarget {
     this.registerClips(config.animations ?? []);
   }
 
-  /** Абстрактная инициализация — гуманоид собирает свои части. */
   protected abstract initialize(): void;
-
-  /** Фабричный метод — наследники переопределяют, какой BodyPart создавать. */
-  protected abstract createBodyPart(config: import('../interfaces/ICharacter').IBodyPartConfig): BodyPartBase;
+  protected abstract createBodyPart(config: IBodyPartConfig): BodyPartBase;
 
   protected registerClips(data: IAnimationClipData[]): void {
     for (const clipData of data) {
@@ -34,16 +33,13 @@ export abstract class CharacterBase implements MixerTarget {
     }
   }
 
-  /** Реализация MixerTarget. */
   public getAccessor(slot: BodySlot): BodyPartAccessor | undefined {
     const part = this.bodyParts.get(slot);
-    if (!part) return undefined;
-    return part.getAccessor();
+    return part?.getAccessor();
   }
 
   public addBodyPart(part: BodyPartBase): void {
     this.bodyParts.set(part.getSlot(), part);
-    this.mesh.add(part.getMesh());
   }
 
   public getBodyPart(slot: BodySlot): BodyPartBase | undefined {
@@ -54,6 +50,34 @@ export abstract class CharacterBase implements MixerTarget {
   public getMixer(): AnimationMixer { return this.mixer; }
   public getConfig(): ICharacterConfig { return this.config; }
 
+  /** Обновление иерархии + синхронизация config.bodyParts. */
+  public replacePart(config: IBodyPartConfig): void {
+    const existing = this.bodyParts.get(config.slot);
+    if (existing) {
+      existing.getMesh().removeFromParent();
+      existing.dispose();
+      this.bodyParts.delete(config.slot);
+    }
+
+    // синхронизируем с config
+    const idx = this.config.bodyParts.findIndex((p) => p.slot === config.slot);
+    if (idx >= 0) this.config.bodyParts[idx] = config;
+    else this.config.bodyParts.push(config);
+
+    this.addBodyPart(this.createBodyPart(config));
+    this.rebuildHierarchy();
+  }
+
+  protected rebuildHierarchy(): void {
+    this.mesh.clear();
+    for (const part of this.bodyParts.values()) {
+      const parentSlot = part.getConfig().parent;
+      const parentPart = parentSlot ? this.bodyParts.get(parentSlot) : undefined;
+      const target = parentPart ? parentPart.getMesh() : this.mesh;
+      target.add(part.getMesh());
+    }
+  }
+
   public update(dt: number): void {
     this.mixer.update(dt);
     this.bodyParts.forEach((p) => p.update(dt));
@@ -61,18 +85,7 @@ export abstract class CharacterBase implements MixerTarget {
 
   public dispose(): void {
     this.bodyParts.forEach((p) => p.dispose());
+    this.bodyParts.clear();
     this.scene.remove(this.mesh);
   }
-
-  // src/core/base/CharacterBase.ts
-public replacePart(config: IBodyPartConfig): void {
-    const existing = this.bodyParts.get(config.slot);
-    if (existing) {
-      this.mesh.remove(existing.getMesh());
-      existing.dispose();
-      this.bodyParts.delete(config.slot);
-    }
-    this.addBodyPart(this.createBodyPart(config));
-  }
-  
 }

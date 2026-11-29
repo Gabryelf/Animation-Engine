@@ -1,4 +1,3 @@
-// src/editor/verify.ts
 import * as THREE from 'three';
 import { normalizeConfig } from './configs/normalize';
 import { makeDefaultConfig } from './configs/default';
@@ -6,10 +5,6 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { HumanoidCharacter } from '@/characters/humanoid/HumanoidCharacter';
 import { ConfigManager } from '@/config/ConfigManager';
 import { LocalStorageAdapter } from '@/config/storage/LocalStorageAdapter';
-import {
-  ICharacterConfig, BodySlot, AnimationType, EasingType,
-} from '@/core/interfaces/ICharacter';
-
 const HALF_PI = Math.PI / 2;
 
 /** Полный демо-конфиг: гуманоид + 3 клипа. */
@@ -45,7 +40,9 @@ export async function runVerify() {
 
   // ---- Персонаж ----
   const cm = new ConfigManager(new LocalStorageAdapter());
-  let config = normalizeConfig((await cm.loadCharacter('verify_humanoid')) ?? makeConfig());
+  let config = normalizeConfig(
+    (await cm.loadCharacter('verify_humanoid')) ?? makeDefaultConfig(),
+  );
   await cm.saveCharacter(config); // фиксируем дефолт при первом запуске
 
   let character = new HumanoidCharacter(config, scene);

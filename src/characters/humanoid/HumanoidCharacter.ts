@@ -15,6 +15,7 @@ export class HumanoidCharacter extends CharacterBase {
     for (const partConfig of this.config.bodyParts) {
       this.addBodyPart(this.createBodyPart(partConfig));
     }
+    this.rebuildHierarchy();
   }
 
   protected createBodyPart(config: IBodyPartConfig): BodyPartBase {
