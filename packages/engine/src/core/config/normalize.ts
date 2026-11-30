@@ -1,0 +1,112 @@
+// packages/engine/src/core/config/normalize.ts
+import {
+  ICharacterConfig, IBodyPartConfig, BodySlot, MeshSource,
+  EasingType, AnimationType,
+} from '../interfaces/ICharacter';
+import { migrateConfig, CURRENT_VERSION } from './migrate';
+
+const DEFAULTS = {
+  material: { color: '#cccccc', metalness: 0, roughness: 0.5 },
+  position: { x: 0, y: 0, z: 0 },
+  rotation: { x: 0, y: 0, z: 0 },
+  scale: { x: 1, y: 1, z: 1 },
+};
+
+/** Миграция + жёсткая нормализация. Вход может быть «грязным» JSON. */
+export function normalizeConfig(cfg: ICharacterConfig): ICharacterConfig {
+  cfg = migrateConfig(cfg as any);
+  return {
+    version: CURRENT_VERSION,
+    id: cfg.id,
+    name: cfg.name,
+    type: cfg.type,
+    bodyParts: (cfg.bodyParts ?? []).map(normalizePart),
+    animations: (cfg.animations ?? []).map(normalizeClip),
+  };
+}
+
+function normalizePart(p: IBodyPartConfig): IBodyPartConfig {
+  const anyP = p as any;
+  return {
+    id: p.id ?? `part_${p.slot}`,
+    type: p.type ?? 'part',
+    slot: p.slot as BodySlot,
+    parent: p.parent as BodySlot | undefined,
+    mesh: normalizeMesh(anyP.mesh ?? anyP.geometry),
+    material: {
+      color: p.material?.color ?? DEFAULTS.material.color,
+      metalness: num(p.material?.metalness, DEFAULTS.material.metalness),
+      roughness: num(p.material?.roughness, DEFAULTS.material.roughness),
+    },
+    position: vec3n(p.position, DEFAULTS.position),
+    rotation: vec3n(p.rotation, DEFAULTS.rotation),
+    scale: vec3n(p.scale, DEFAULTS.scale),
+  };
+}
+
+function normalizeMesh(m: any): MeshSource {
+  if (!m) return { kind: 'primitive', type: 'box', params: {} };
+  if (m.kind === 'model') {
+    return {
+      kind: 'model',
+      path: typeof m.path === 'string' ? m.path : '',
+      nodeName: typeof m.nodeName === 'string' && m.nodeName ? m.nodeName : undefined,
+    };
+  }
+  const type = m.type === 'sphere' || m.type === 'cylinder' ? m.type : 'box';
+  return { kind: 'primitive', type, params: normalizeParams(type, m.params ?? {}) };
+}
+
+function normalizeParams(type: 'box' | 'sphere' | 'cylinder', params: Record<string, number>): Record<string, number> {
+  switch (type) {
+    case 'box':
+      return {
+        width: num(params.width, 0.5),
+        height: num(params.height, 0.5),
+        depth: num(params.depth, 0.5),
+      };
+    case 'sphere':
+      return { radius: num(params.radius, 0.3) };
+    case 'cylinder':
+      return {
+        radiusTop: num(params.radiusTop, 0.2),
+        radiusBottom: num(params.radiusBottom, 0.2),
+        height: num(params.height, 0.8),
+      };
+  }
+}
+
+function normalizeClip(a: any) {
+  return {
+    id: a.id,
+    name: a.name,
+    type: a.type ?? AnimationType.CUSTOM,
+    duration: Math.max(0.01, a.duration || 1),
+    loop: !!a.loop,
+    tracks: (a.tracks ?? []).map((t: any) => ({
+      target: t.target,
+      property: t.property,
+      keyframes: (t.keyframes ?? []).map((k: any) => ({
+        time: Math.max(0, k.time || 0),
+        value: {
+          x: num(k.value?.x, 0),
+          y: num(k.value?.y, 0),
+          z: num(k.value?.z, 0),
+        },
+        easing: k.easing ?? EasingType.LINEAR,
+      })),
+    })),
+  };
+}
+
+function num(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+}
+
+function vec3n(v: any, fallback: { x: number; y: number; z: number }) {
+  return {
+    x: num(v?.x, fallback.x),
+    y: num(v?.y, fallback.y),
+    z: num(v?.z, fallback.z),
+  };
+}

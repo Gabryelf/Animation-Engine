@@ -1,1 +1,72 @@
-# Animation-Engine
+# Animation Workspace
+
+Монорепа из двух пакетов:
+
+- **@anim/engine** — движок анимации: скелет, клипы, mixer, конфиги, storage.
+  Никакого UI. three.js — peerDependency, рендер изолирован за `ICharacterRenderer`.
+- **@anim/editor** — визуальный редактор (vite): панели Parts / Animations / Timeline,
+  viewport, режим проверки `?mode=verify`.
+
+## Быстрый старт
+
+```bash
+npm install
+npm run dev        # редактор на http://localhost:3000
+npm run dev -- --mode verify   # нет, verify открывается так:
+# http://localhost:3000/?mode=verify
+npm run build      # собрать engine (tsup) + editor (vite)
+npm run typecheck
+```
+
+## Архитектура
+
+```
+данные (JSON)                рантайм                      рендер
+ICharacterConfig  ──>  Skeleton (чистые трансформы) ──> ICharacterRenderer
+IAnimationClipData ─> AnimationMixer -> BodyPartAccessor ─> ThreeRenderer
+```
+
+- **Skeleton** — карта слот -> узел с локальными position/rotation/scale.
+  Анимация пишет только сюда.three.js не участвует.
+- **ThreeRenderer** — по конфигу строит дерево Object3D (учитывая parent),
+  каждый кадр `sync(skeleton)` переносит трансформы скелета в объекты.
+- **MeshProvider** — то, что решает «примитив или модель».
+
+## Замена примитивов на модели
+
+В конфиге части поле `mesh`:
+
+```jsonc
+// примитив (как сейчас)
+{ "mesh": { "kind": "primitive", "type": "box", "params": { "width": 0.6 } } }
+
+// модель из папки /models (будущее)
+{ "mesh": { "kind": "model", "path": "knight.glb", "nodeName": "Torso" } }
+```
+
+В игре вместо `PrimitiveMeshProvider` ставишь `ModelMeshProvider`:
+
+```ts
+import { Character, ThreeRenderer, ModelMeshProvider } from '@anim/engine';
+
+const models = new ModelMeshProvider('/models/');
+await models.preload('knight.glb');           // или models.register(path, object3D)
+const character = new Character(config, new ThreeRenderer(models));
+scene.add(character.renderer.getRoot() as THREE.Object3D);
+```
+
+Пока модель не загружена, провайдер показывает красный куб-заглушку — игра не ломается.
+Скелет и анимации при этом не меняются вообще: важны только slot/parent и параметры.
+
+## Хранение конфигов
+
+- `MemoryStorage` — по умолчанию, тесты.
+- `LocalStorageAdapter` — браузер (редактор).
+- `import { FileSystemStorage } from '@anim/engine/node'` — сервер: конфиги персонажей
+  и анимаций лежат файлами рядом с игрой и раздаются клиентам.
+
+## Версии схемы
+
+`CURRENT_VERSION = 3`. `normalizeConfig` сам прогоняет миграции:
+v1 (старые слоты left_arm/...) → v2 (полный слот-набор) → v3 (`geometry` → `mesh`).
+Редактор и игра должны всегда сохранять/читать через `normalizeConfig`.

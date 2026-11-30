@@ -1,34 +1,17 @@
 {
-  "name": "animation-engine",
-  "version": "1.0.0",
-  "description": "engine from animation 3D characters",
-  "homepage": "https://github.com/Gabryelf/Animation-Engine#readme",
-  "bugs": {
-    "url": "https://github.com/Gabryelf/Animation-Engine/issues"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Gabryelf/Animation-Engine.git"
-  },
-  "license": "ISC",
-  "author": "",
+  "name": "animation-workspace",
+  "private": true,
+  "version": "0.1.0",
   "type": "module",
-  "main": "index.js",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "lil-gui": "^0.21.0",
-    "three": "^0.187.0"
+    "dev": "npm run dev -w @anim/editor",
+    "build": "npm run build -w @anim/engine && npm run build -w @anim/editor",
+    "typecheck": "npm run typecheck -w @anim/engine && npm run typecheck -w @anim/editor"
   },
   "devDependencies": {
-    "@types/three": "^0.187.0",
-    "ts-node": "^10.9.2",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.0"
+    "typescript": "^5.4.5"
   }
 }
