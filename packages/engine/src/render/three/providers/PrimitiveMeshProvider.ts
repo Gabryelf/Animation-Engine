@@ -18,11 +18,22 @@ export class PrimitiveMeshProvider implements MeshProvider {
         break;
       case 'cylinder':
         geometry = new THREE.CylinderGeometry(
-          p.radiusTop ?? 0.2,
-          p.radiusBottom ?? 0.2,
-          p.height ?? 0.8,
-          32,
+          p.radiusTop ?? 0.2, p.radiusBottom ?? 0.2, p.height ?? 0.8, 32,
         );
+        break;
+      case 'capsule':
+        geometry = new THREE.CapsuleGeometry(
+          p.radius ?? 0.1, p.length ?? 0.3,
+          p.capSegments ?? 6, p.radialSegments ?? 16,
+        );
+        break;
+      case 'torso':
+        geometry = new THREE.CylinderGeometry(
+          p.radiusTop ?? 0.30, p.radiusBottom ?? 0.24, p.height ?? 0.55, 32,
+        );
+        break;
+      case 'head':
+        geometry = new THREE.SphereGeometry(p.radius ?? 0.21, 32, 32);
         break;
       default:
         geometry = new THREE.BoxGeometry(0.5, 0.5, 0.5);
@@ -32,7 +43,10 @@ export class PrimitiveMeshProvider implements MeshProvider {
       metalness: part.material.metalness ?? 0,
       roughness: part.material.roughness ?? 0.5,
     });
-    return new THREE.Mesh(geometry, material);
+    const m = new THREE.Mesh(geometry, material);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
   }
 
   public disposeObject(obj: THREE.Object3D): void {

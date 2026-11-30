@@ -12,7 +12,6 @@ const DEFAULTS = {
   scale: { x: 1, y: 1, z: 1 },
 };
 
-/** Миграция + жёсткая нормализация. Вход может быть «грязным» JSON. */
 export function normalizeConfig(cfg: ICharacterConfig): ICharacterConfig {
   cfg = migrateConfig(cfg as any);
   return {
@@ -40,7 +39,7 @@ function normalizePart(p: IBodyPartConfig): IBodyPartConfig {
     },
     position: vec3n(p.position, DEFAULTS.position),
     rotation: vec3n(p.rotation, DEFAULTS.rotation),
-    scale: vec3n(p.scale, DEFAULTS.scale),
+    scale:    vec3n(p.scale,    DEFAULTS.scale),
   };
 }
 
@@ -53,26 +52,44 @@ function normalizeMesh(m: any): MeshSource {
       nodeName: typeof m.nodeName === 'string' && m.nodeName ? m.nodeName : undefined,
     };
   }
-  const type = m.type === 'sphere' || m.type === 'cylinder' ? m.type : 'box';
+  const allowed = ['box', 'sphere', 'cylinder', 'capsule', 'torso', 'head'] as const;
+  const type = allowed.includes(m.type) ? m.type : 'box';
   return { kind: 'primitive', type, params: normalizeParams(type, m.params ?? {}) };
 }
 
-function normalizeParams(type: 'box' | 'sphere' | 'cylinder', params: Record<string, number>): Record<string, number> {
+function normalizeParams(type: string, params: Record<string, number>): Record<string, number> {
   switch (type) {
     case 'box':
       return {
-        width: num(params.width, 0.5),
+        width:  num(params.width,  0.5),
         height: num(params.height, 0.5),
-        depth: num(params.depth, 0.5),
+        depth:  num(params.depth,  0.5),
       };
     case 'sphere':
       return { radius: num(params.radius, 0.3) };
     case 'cylinder':
       return {
-        radiusTop: num(params.radiusTop, 0.2),
+        radiusTop:    num(params.radiusTop,    0.2),
         radiusBottom: num(params.radiusBottom, 0.2),
-        height: num(params.height, 0.8),
+        height:       num(params.height,       0.8),
       };
+    case 'capsule':
+      return {
+        radius:         num(params.radius, 0.1),
+        length:         num(params.length, 0.3),
+        capSegments:    num(params.capSegments, 6),
+        radialSegments: num(params.radialSegments, 16),
+      };
+    case 'torso':
+      return {
+        radiusTop:    num(params.radiusTop, 0.30),
+        radiusBottom: num(params.radiusBottom, 0.24),
+        height:       num(params.height, 0.55),
+      };
+    case 'head':
+      return { radius: num(params.radius, 0.21) };
+    default:
+      return { ...params };
   }
 }
 
@@ -83,6 +100,7 @@ function normalizeClip(a: any) {
     type: a.type ?? AnimationType.CUSTOM,
     duration: Math.max(0.01, a.duration || 1),
     loop: !!a.loop,
+    editor: a.editor ?? {},
     tracks: (a.tracks ?? []).map((t: any) => ({
       target: t.target,
       property: t.property,

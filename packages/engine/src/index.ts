@@ -39,3 +39,4 @@ export { ConfigManager } from './config/ConfigManager';
 export type { IConfigStorage } from './config/storage/IConfigStorage';
 export { MemoryStorage } from './config/storage/MemoryStorage';
 export { LocalStorageAdapter } from './config/storage/LocalStorageAdapter';
+export type { MeshSource } from './core/interfaces/ICharacter';

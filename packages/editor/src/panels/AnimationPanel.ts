@@ -18,34 +18,41 @@ export class AnimationPanel {
   ) {
     this.cm = new ConfigManager(new LocalStorageAdapter());
     this.root = el('div', {
-      style: 'width:240px;display:flex;flex-direction:column;background:#1e2229;border-left:1px solid #2a2f38;overflow:hidden;',
+      style: 'flex:1;display:flex;flex-direction:column;overflow:hidden;',
     });
+
     this.root.appendChild(el('div', {
       textContent: 'Animations',
-      style: 'padding:10px 12px;font:600 13px system-ui;color:#e8eaed;border-bottom:1px solid #2a2f38;',
+      style: 'padding:8px 12px;font:600 12px system-ui;color:#e8eaed;border-bottom:1px solid #2a2f38;',
     }));
+
     this.listHost = el('div', {
-      style: 'flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:4px;',
+      style: 'flex:1;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:4px;',
     });
     this.root.appendChild(this.listHost);
 
     const footer = el('div', {
-      style: 'padding:10px;display:flex;flex-direction:column;gap:6px;border-top:1px solid #2a2f38;',
+      style: 'padding:8px;display:flex;flex-direction:column;gap:6px;border-top:1px solid #2a2f38;',
     });
     this.root.appendChild(footer);
+
+    footer.appendChild(button('➕ новый клип', () => {
+      const name = prompt('Имя клипа', 'New Clip') ?? '';
+      if (!name) return;
+      this.state.createClip(name);
+    }));
 
     footer.appendChild(button('▶ Play selected', () => {
       const id = this.state.getSelectedClipId();
       if (id) this.onPlay(id);
     }));
+
     footer.appendChild(button('⏹ Stop', () => this.onPlay(null)));
+
     footer.appendChild(button('➕ Дополнить скелет', () => {
       const cfg = this.state.getConfig() as any;
       const missing = findMissingHumanoidSlots(cfg);
-      if (missing.length === 0) {
-        this.status.textContent = 'skeleton already complete';
-        return;
-      }
+      if (missing.length === 0) { this.status.textContent = 'skeleton already complete'; return; }
       const newConfig = { ...cfg, bodyParts: [...cfg.bodyParts] };
       for (const slot of missing) {
         const part = makePartFromTemplate(slot);
@@ -54,12 +61,15 @@ export class AnimationPanel {
       this.state.replaceConfig(newConfig);
       this.status.textContent = `added: ${missing.join(', ')}`;
     }));
+
     this.status = el('div', { style: 'font:11px ui-monospace;color:#8b93a1;padding:0 2px;' });
     footer.appendChild(this.status);
+
     footer.appendChild(button('💾 Save character', async () => {
       await this.cm.saveCharacter(this.state.getConfig() as any);
       this.status.textContent = 'saved.';
     }));
+
     footer.appendChild(button('📂 Load latest', async () => {
       const ids = await this.cm.listCharacters();
       if (!ids.length) { this.status.textContent = 'nothing saved'; return; }
@@ -67,6 +77,30 @@ export class AnimationPanel {
       if (!cfg) { this.status.textContent = 'load failed'; return; }
       this.state.replaceConfig(normalizeConfig(cfg as any));
       this.status.textContent = `loaded ${ids[0]}`;
+    }));
+
+    footer.appendChild(button('⬇ Export JSON', () => {
+      const json = this.state.exportJSON();
+      const blob = new Blob([json], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${this.state.getConfig().id}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }));
+
+    footer.appendChild(button('⬆ Import JSON', () => {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.json,application/json';
+      inp.onchange = async () => {
+        const file = inp.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        if (this.state.importJSON(text)) this.status.textContent = `imported ${file.name}`;
+        else this.status.textContent = 'import failed: bad JSON';
+      };
+      inp.click();
     }));
 
     state.subscribe(() => this.render());

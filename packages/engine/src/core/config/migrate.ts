@@ -3,10 +3,8 @@ import { ICharacterConfig, BodySlot } from '../interfaces/ICharacter';
 import { findMissingHumanoidSlots, makePartFromTemplate } from './bodyPartDefaults';
 
 export const CURRENT_VERSION = 3;
-
 const VALID_SLOTS = new Set<string>(Object.values(BodySlot));
 
-/** v1 → v2: переименование target-слотов в треках. */
 const TRACK_SLOT_MAP: Record<string, BodySlot> = {
   left_arm: BodySlot.LEFT_UPPER_ARM,
   right_arm: BodySlot.RIGHT_UPPER_ARM,
@@ -25,13 +23,11 @@ export function migrateConfig(cfg: ICharacterConfig): ICharacterConfig {
 
 function migrateV1toV2(cfg: ICharacterConfig): ICharacterConfig {
   if (cfg.type !== 'humanoid') return cfg;
-  // 1. Части: убрать невалидные слоты, добавить недостающие.
   cfg.bodyParts = cfg.bodyParts.filter((p) => VALID_SLOTS.has(p.slot));
   for (const slot of findMissingHumanoidSlots(cfg)) {
     const part = makePartFromTemplate(slot);
     if (part) cfg.bodyParts.push(part);
   }
-  // 2. Анимации: переименовать target по маппингу, выкинуть невалидные.
   for (const clip of cfg.animations ?? []) {
     for (const track of clip.tracks ?? []) {
       const mapped = TRACK_SLOT_MAP[track.target as string];
@@ -42,12 +38,12 @@ function migrateV1toV2(cfg: ICharacterConfig): ICharacterConfig {
   return cfg;
 }
 
-/** v2 → v3: geometry → mesh. */
 function migrateV2toV3(cfg: ICharacterConfig): ICharacterConfig {
   for (const part of cfg.bodyParts as any[]) {
     if (!part.mesh && part.geometry) {
       const geoType = part.geometry.type;
-      const type = geoType === 'sphere' || geoType === 'cylinder' ? geoType : 'box';
+      const keep = ['box', 'sphere', 'cylinder', 'capsule', 'torso', 'head'].includes(geoType);
+      const type = keep ? geoType : 'box';
       part.mesh = { kind: 'primitive', type, params: { ...(part.geometry.params ?? {}) } };
       delete part.geometry;
     }
