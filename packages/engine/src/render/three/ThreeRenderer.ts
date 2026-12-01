@@ -13,9 +13,10 @@ export class ThreeRenderer implements ICharacterRenderer {
 
   public build(config: ICharacterConfig): void {
     this.clearObjects();
-    // Цепляем в порядке зависимостей: сначала корни, потом те, чей parent уже есть.
+
     const pending = [...config.bodyParts];
     let progress = true;
+
     while (pending.length > 0 && progress) {
       progress = false;
       for (let i = 0; i < pending.length; i++) {
@@ -27,8 +28,12 @@ export class ThreeRenderer implements ICharacterRenderer {
         progress = true;
       }
     }
-    // Сироты (parent не найден) — к корню, чтобы не терять визуал.
-    for (const p of pending) this.attachPart(p);
+
+    // Сироты (parent не найден) — в корень. Логируем, чтобы видеть проблему.
+    for (const p of pending) {
+      console.warn('[ThreeRenderer] orphan part (parent not found):', p.slot, 'parent=', p.parent);
+      this.attachPart(p);
+    }
   }
 
   public replacePart(part: IBodyPartConfig): void {
@@ -36,17 +41,31 @@ export class ThreeRenderer implements ICharacterRenderer {
     if (old) {
       old.removeFromParent();
       this.provider.disposeObject(old);
+      this.objects.delete(part.slot);
     }
     this.attachPart(part);
   }
 
   private attachPart(part: IBodyPartConfig): void {
     const obj = this.provider.createObject(part);
-    if (!obj) return;
+    if (!obj) {
+      console.warn('[ThreeRenderer] provider returned null for', part.slot);
+      return;
+    }
     obj.name = part.id;
     this.objects.set(part.slot, obj);
+
     const parentObj = (part.parent ? this.objects.get(part.parent) : undefined) ?? this.root;
+    if (part.parent && !this.objects.has(part.parent)) {
+      console.warn('[ThreeRenderer] parent missing, falling back to root:', part.slot, '→', part.parent);
+    }
     parentObj.add(obj);
+
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+    const c = new THREE.Vector3();
+    box.getCenter(c);
+    console.log('[ThreeRenderer] attach', part.slot, 'parent=', part.parent ?? 'root', 'worldCenter=', c.x.toFixed(2), c.y.toFixed(2), c.z.toFixed(2));
   }
 
   public sync(skeleton: Skeleton): void {

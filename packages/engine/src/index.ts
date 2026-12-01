@@ -40,3 +40,10 @@ export type { IConfigStorage } from './config/storage/IConfigStorage';
 export { MemoryStorage } from './config/storage/MemoryStorage';
 export { LocalStorageAdapter } from './config/storage/LocalStorageAdapter';
 export type { MeshSource } from './core/interfaces/ICharacter';
+
+export {
+  EQUIPMENT_SLOTS,
+  layerOfSlot,
+  type CharacterLayer,
+} from './core/interfaces/ICharacter';
+export { HybridMeshProvider } from './render/three/providers/HybridMeshProvider';

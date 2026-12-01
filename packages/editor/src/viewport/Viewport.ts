@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
-  Character, ThreeRenderer, PrimitiveMeshProvider,
+  Character, ThreeRenderer, HybridMeshProvider,
   type ICharacterConfig, type IBodyPartConfig, type BodySlot,
 } from '@anim/engine';
 import { EditorState, StateChangeKind } from '../state/EditorState';
+import { ModelCatalog } from '../configs/ModelCatalog';
 
 function clone<T>(v: T): T { return JSON.parse(JSON.stringify(v)); }
 
@@ -14,11 +15,13 @@ export class Viewport {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
+  readonly provider: HybridMeshProvider;
   character!: Character;
 
   private clock = new THREE.Clock();
   private selectionHelper: THREE.BoxHelper | null = null;
   private lastPartSnapshots = new Map<BodySlot, string>();
+  private unsubscribeCatalog: (() => void) | null = null;
 
   constructor(private readonly root: HTMLElement, private readonly state: EditorState) {
     this.scene = new THREE.Scene();
@@ -41,31 +44,61 @@ export class Viewport {
     this.controls.target.set(0, 1.2, 0);
     this.controls.enableDamping = true;
 
+    this.provider = new HybridMeshProvider('/assets/models/');
+
     this.character = this.buildCharacter();
     this.scene.add(this.character.renderer.getRoot() as THREE.Object3D);
     this.character.getMixer().play('idle', 0);
-    this.snapshotParts();
 
+    this.snapshotParts();
     state.subscribe((kind) => this.onState(kind));
+
+    // Подписка на каталог моделей: как только модель загрузилась —
+    // пересобрать персонажа (простейший и надёжный способ обновить визуал).
+    this.unsubscribeCatalog = ModelCatalog.onChange(() => this.rebuildAll());
+
+    // Префетч всех моделей, которые использует текущий конфиг, и всех
+    // моделей по типу частей — чтобы селект в PartsPanel был живым.
+    void this.prefetchAll();
+
     this.resize();
     addEventListener('resize', () => this.resize());
     this.animate();
+  }
+
+  private async prefetchAll(): Promise<void> {
+    await ModelCatalog.ready();
+    // 1. Все модели, которые уже используются.
+    const usedPaths: string[] = [];
+    for (const p of this.state.getConfig().bodyParts) {
+      if (p.mesh.kind === 'model' && p.mesh.path) usedPaths.push(p.mesh.path);
+    }
+    // 2. Все модели по типам частей, которые встречаются в конфиге.
+    const types = new Set(this.state.getConfig().bodyParts.map((p) => p.type));
+    for (const t of types) await ModelCatalog.loadForType(t);
+    await Promise.all(usedPaths.map((p) => ModelCatalog.load(p)));
   }
 
   public playClip(id: string, fadeIn = 0.2) {
     this.character.getMixer().play(id, fadeIn);
     this.state.setPlaying(id);
   }
-
   public stopAll(fadeOut = 0.2) {
     this.character.getMixer().stop(undefined, fadeOut);
     this.state.setPlaying(null);
   }
 
   private buildCharacter(): Character {
+    // Прокинуть в provider уже загруженные модели.
+    for (const p of this.state.getConfig().bodyParts) {
+      if (p.mesh.kind === 'model') {
+        const obj = ModelCatalog.get(p.mesh.path);
+        if (obj) this.provider.registerModel(p.mesh.path, obj);
+      }
+    }
     return new Character(
       clone(this.state.getConfig()) as ICharacterConfig,
-      new ThreeRenderer(new PrimitiveMeshProvider()),
+      new ThreeRenderer(this.provider),
     );
   }
 
@@ -102,6 +135,11 @@ export class Viewport {
       const snap = JSON.stringify(p);
       if (this.lastPartSnapshots.get(p.slot) === snap) continue;
       this.lastPartSnapshots.set(p.slot, snap);
+      // Если модель уже в каталоге, регистрируем её в провайдере.
+      if (p.mesh.kind === 'model') {
+        const obj = ModelCatalog.get(p.mesh.path);
+        if (obj) this.provider.registerModel(p.mesh.path, obj);
+      }
       this.character.replacePart(clone(p) as IBodyPartConfig);
     }
   }

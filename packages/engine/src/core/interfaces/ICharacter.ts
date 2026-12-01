@@ -63,6 +63,22 @@ export enum BodySlot {
   HELMET = 'helmet',
   ARMOR = 'armor',
   ACCESSORY = 'accessory',
+  EFFECT = 'effect',
+}
+
+/** Слоты, относящиеся к слою «экипировка/эффекты». */
+export const EQUIPMENT_SLOTS: readonly BodySlot[] = [
+  BodySlot.WEAPON,
+  BodySlot.HELMET,
+  BodySlot.ARMOR,
+  BodySlot.ACCESSORY,
+  BodySlot.EFFECT,
+];
+
+export type CharacterLayer = 'base' | 'equipment';
+
+export function layerOfSlot(slot: BodySlot): CharacterLayer {
+  return (EQUIPMENT_SLOTS as readonly BodySlot[]).includes(slot) ? 'equipment' : 'base';
 }
 
 export enum AnimationType {

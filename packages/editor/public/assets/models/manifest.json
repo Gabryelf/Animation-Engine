@@ -1,0 +1,8 @@
+{
+    "version": 1,
+    "parts": {
+      "head":  ["head/1.glb"],
+      "torso": ["torso/1.glb"],
+      "sword": ["sword/1.glb"]
+    }
+  }

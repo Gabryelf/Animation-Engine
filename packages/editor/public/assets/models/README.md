@@ -1,0 +1,1 @@
+# npx tsx packages/engine/scripts/generate-model-manifest.ts assets/models

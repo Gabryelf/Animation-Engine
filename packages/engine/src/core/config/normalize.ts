@@ -14,6 +14,7 @@ const DEFAULTS = {
 
 export function normalizeConfig(cfg: ICharacterConfig): ICharacterConfig {
   cfg = migrateConfig(cfg as any);
+
   return {
     version: CURRENT_VERSION,
     id: cfg.id,

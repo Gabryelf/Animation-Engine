@@ -1,12 +1,66 @@
+<!-- packages/editor/index.html -->
 <!doctype html>
 <html lang="ru">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Animation Editor</title>
-    <link rel="icon" href="data:," />
-  </head>
-  <body style="margin:0;background:#161a20;overflow:hidden;">
-    <script type="module" src="/src/main.ts"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Animation Engine — Editor</title>
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css"
+  />
+  <style>
+    /* Глобальные правила и стилизованные скроллы */
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #161a20; color: #e8eaed; }
+
+    :root {
+      --bg-0: #161a20;
+      --bg-1: #1a1d24;
+      --bg-2: #1e2229;
+      --border: #2a2f38;
+      --border-soft: #232730;
+      --accent: #3a6ec7;
+      --text: #e8eaed;
+      --text-dim: #9aa3b2;
+      --text-mute: #6f7682;
+      --scroll-thumb: #3a4150;
+      --scroll-thumb-hover: #4a5160;
+    }
+
+    /* Скроллы в стиле редактора */
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-thumb) transparent;
+    }
+    *::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    *::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    *::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border-radius: 6px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+    *::-webkit-scrollbar-thumb:hover {
+      background: var(--scroll-thumb-hover);
+      background-clip: content-box;
+    }
+
+    /* Никаких горизонтальных скроллов на боковых панелях */
+    .side-panel {
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <script type="module" src="./src/main.ts"></script>
+</body>
 </html>

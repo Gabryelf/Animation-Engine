@@ -2,6 +2,7 @@
 import {
   ICharacterConfig, IAnimationClipData, BodySlot, IBodyPartConfig,
   IAnimationTrackData, IKeyframe, AnimatableProperty, EasingType, AnimationType,
+  EQUIPMENT_SLOTS, type CharacterLayer, layerOfSlot,
 } from '@anim/engine';
 import type { Vec3 } from '@anim/engine';
 import { cloneDeep } from '../ui/dom';
@@ -20,6 +21,8 @@ export class EditorState {
   private selectedTrack: IAnimationTrackData | null = null;
   private selectedKeyframe: IKeyframe | null = null;
   private selectedProperty: AnimatableProperty = 'rotation';
+
+  private activeLayer: CharacterLayer = 'base';
 
   constructor(config: ICharacterConfig) {
     this.config = config;
@@ -42,6 +45,8 @@ export class EditorState {
   getPlayingClipId(): string | null { return this.playingClipId; }
   getCursorTime(): number { return this.cursorTime; }
   getSelectedProperty(): AnimatableProperty { return this.selectedProperty; }
+  getActiveLayer(): CharacterLayer { return this.activeLayer; }
+
   getSelectedKeyframe(): { track: IAnimationTrackData; kf: IKeyframe } | null {
     if (!this.selectedTrack || !this.selectedKeyframe) return null;
     return { track: this.selectedTrack, kf: this.selectedKeyframe };
@@ -57,7 +62,40 @@ export class EditorState {
     return this.config.animations.find((a) => a.id === this.selectedClipId) ?? null;
   }
 
-  selectSlot(slot: BodySlot | null) { this.selectedSlot = slot; this.emit('structure'); }
+  /** Список слотов активного слоя, в порядке отображения. */
+  getSlotsOfActiveLayer(): BodySlot[] {
+    if (this.activeLayer === 'base') {
+      return this.config.bodyParts
+        .filter((p) => layerOfSlot(p.slot) === 'base')
+        .map((p) => p.slot);
+    }
+    // equipment: показываем все известные equipment-слоты, даже пустые
+    return [...EQUIPMENT_SLOTS];
+  }
+
+  getPartsOfActiveLayer(): IBodyPartConfig[] {
+    return this.config.bodyParts.filter((p) => layerOfSlot(p.slot) === this.activeLayer);
+  }
+
+  setActiveLayer(layer: CharacterLayer) {
+    this.activeLayer = layer;
+    // автоселект: первая часть слоя, иначе null
+    const parts = this.getPartsOfActiveLayer();
+    this.selectedSlot = parts[0]?.slot ?? (layer === 'equipment' ? EQUIPMENT_SLOTS[0] : null);
+    this.selectedTrack = null;
+    this.selectedKeyframe = null;
+    this.emit('structure');
+  }
+
+  selectSlot(slot: BodySlot | null) {
+    // автосмена слоя, если выбранный слот принадлежит другому слою
+    if (slot) {
+      const layer = layerOfSlot(slot);
+      if (layer !== this.activeLayer) this.activeLayer = layer;
+    }
+    this.selectedSlot = slot;
+    this.emit('structure');
+  }
 
   selectClip(id: string | null) {
     this.selectedClipId = id;
@@ -68,7 +106,6 @@ export class EditorState {
 
   setSelectedProperty(p: AnimatableProperty) { this.selectedProperty = p; this.emit('value'); }
   setPlaying(id: string | null) { this.playingClipId = id; this.emit('value'); }
-
   setCursorTime(t: number) {
     this.cursorTime = Math.max(0, t);
     this.emit('value');
@@ -109,6 +146,40 @@ export class EditorState {
       }
     }
     this.emit('value');
+  }
+
+  /** Добавить часть в equipment-слой (или создать пустой слот). */
+  addEquipmentPart(slot: BodySlot): boolean {
+    if (!EQUIPMENT_SLOTS.includes(slot)) return false;
+    if (this.config.bodyParts.some((p) => p.slot === slot)) return false;
+    const part: IBodyPartConfig = {
+      id: `${slot}_${Date.now().toString(36)}`,
+      type: slot,
+      slot,
+      parent: BodySlot.TORSO,
+      mesh: { kind: 'primitive', type: 'box', params: { width: 0.2, height: 0.2, depth: 0.2 } },
+      material: { color: '#bbbbbb' },
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      scale: { x: 1, y: 1, z: 1 },
+    };
+    this.config.bodyParts.push(part);
+    this.activeLayer = 'equipment';
+    this.selectedSlot = slot;
+    this.emit('structure');
+    return true;
+  }
+
+  removePart(slot: BodySlot) {
+    const idx = this.config.bodyParts.findIndex((p) => p.slot === slot);
+    if (idx < 0) return;
+    this.config.bodyParts.splice(idx, 1);
+    // Убрать из анимаций.
+    for (const clip of this.config.animations) {
+      clip.tracks = clip.tracks.filter((t) => t.target !== slot);
+    }
+    if (this.selectedSlot === slot) this.selectedSlot = null;
+    this.emit('structure');
   }
 
   updateClip(id: string, patch: Partial<IAnimationClipData>) {
@@ -152,9 +223,8 @@ export class EditorState {
     const part = this.config.bodyParts.find((p) => p.slot === slot);
     const base = part ? (part[property] as Vec3) : { x: 0, y: 0, z: 0 };
     const existing = track.keyframes.find((k) => Math.abs(k.time - this.cursorTime) < 1e-3);
-    if (existing) {
-      existing.value = { ...base };
-    } else {
+    if (existing) existing.value = { ...base };
+    else {
       track.keyframes.push({ time: this.cursorTime, value: { ...base }, easing: EasingType.LINEAR });
       track.keyframes.sort((a, b) => a.time - b.time);
     }
@@ -190,6 +260,7 @@ export class EditorState {
     this.selectedTrack = null;
     this.selectedKeyframe = null;
     this.cursorTime = 0;
+    this.activeLayer = 'base';
     this.emit('structure');
   }
 

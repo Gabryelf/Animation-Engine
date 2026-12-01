@@ -1,9 +1,9 @@
 // packages/editor/src/panels/AnimationPanel.ts
-import { EditorState } from '../state/EditorState';
 import {
   ConfigManager, LocalStorageAdapter, normalizeConfig,
   findMissingHumanoidSlots, makePartFromTemplate,
 } from '@anim/engine';
+import { EditorState } from '../state/EditorState';
 import { el, button } from '../ui/dom';
 
 export class AnimationPanel {
@@ -17,6 +17,7 @@ export class AnimationPanel {
     private readonly onPlay: (id: string | null) => void,
   ) {
     this.cm = new ConfigManager(new LocalStorageAdapter());
+
     this.root = el('div', {
       style: 'flex:1;display:flex;flex-direction:column;overflow:hidden;',
     });
@@ -27,7 +28,7 @@ export class AnimationPanel {
     }));
 
     this.listHost = el('div', {
-      style: 'flex:1;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:4px;',
+      style: 'flex:1;overflow-y:auto;overflow-x:hidden;padding:8px;display:flex;flex-direction:column;gap:4px;',
     });
     this.root.appendChild(this.listHost);
 
@@ -112,6 +113,7 @@ export class AnimationPanel {
     const config = this.state.getConfig();
     const sel = this.state.getSelectedClipId();
     const playing = this.state.getPlayingClipId();
+
     for (const clip of config.animations) {
       const isSel = clip.id === sel;
       const isPlaying = clip.id === playing;
@@ -123,7 +125,10 @@ export class AnimationPanel {
           background:${isSel ? '#3a6ec7' : '#242832'};
         `,
       }, [
-        el('span', { textContent: `${isPlaying ? '▶ ' : ''}${clip.name}` }),
+        el('span', { style: 'display:flex;align-items:center;gap:6px;' }, [
+          el('i', { className: isPlaying ? 'fa-solid fa-play' : 'fa-solid fa-circle-nodes', style: 'width:12px;text-align:center;opacity:.8;' } as any),
+          el('span', { textContent: clip.name }),
+        ]),
         el('span', {
           textContent: `${clip.duration.toFixed(2)}s${clip.loop ? ' ↻' : ''}`,
           style: 'opacity:.6;font-size:11px;',

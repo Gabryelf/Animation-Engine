@@ -12,9 +12,9 @@ import { KeyframeInspector } from './panels/KeyframeInspector';
 import { el } from './ui/dom';
 
 const TABS = [
-  { id: 'parts', icon: '🦴', title: 'Скелет / части' },
-  { id: 'anim',  icon: '🎬', title: 'Анимации' },
-  { id: 'keys',  icon: '🎯', title: 'Кадры (keyframes)' },
+  { id: 'parts', icon: 'fa-solid fa-bone',        title: 'Скелет / части' },
+  { id: 'anim',  icon: 'fa-solid fa-film',        title: 'Анимации' },
+  { id: 'keys',  icon: 'fa-solid fa-key',         title: 'Кадры (keyframes)' },
 ] as const;
 
 export async function runEditor() {
@@ -24,31 +24,34 @@ export async function runEditor() {
   if (!stored) await cm.saveCharacter(config);
 
   const root = el('div', {
-    style: 'position:fixed;inset:0;display:flex;background:#161a20;color:#e8eaed;font:13px system-ui;',
+    style: 'position:fixed;inset:0;display:flex;background:#161a20;color:#e8eaed;font:13px system-ui;overflow:hidden;',
   });
   document.body.appendChild(root);
 
-  // левый рейл иконок
+  // Левая панель иконок
   const rail = el('div', {
-    style: 'width:52px;background:#14171d;border-right:1px solid #2a2f38;display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:4px;',
+    style: 'width:52px;background:#14171d;border-right:1px solid #2a2f38;display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:4px;flex-shrink:0;',
   });
   root.appendChild(rail);
 
   const state = new EditorState(config);
 
-  // сцена + таймлайн
+  // Центр: сцена + таймлайн
   const center = el('div', { style: 'flex:1;display:flex;flex-direction:column;min-width:0;' });
   const viewportHost = el('div', { style: 'flex:1;position:relative;min-height:0;' });
   center.appendChild(viewportHost);
+
   const timeline = new TimelinePanel(state);
   center.appendChild(timeline.root);
+
   root.appendChild(center);
 
   const viewport = new Viewport(viewportHost, state);
 
-  // правая панель — контейнер переключаемых вкладок
+  // Правая панель (вкладки)
   const rightHost = el('div', {
-    style: 'width:300px;display:flex;flex-direction:column;background:#1e2229;border-left:1px solid #2a2f38;overflow:hidden;',
+    className: 'side-panel',
+    style: 'width:320px;display:flex;flex-direction:column;background:#1e2229;border-left:1px solid #2a2f38;overflow-y:auto;overflow-x:hidden;flex-shrink:0;',
   });
   root.appendChild(rightHost);
 
@@ -62,40 +65,41 @@ export async function runEditor() {
     rightHost.innerHTML = '';
     rightHost.appendChild(panels[id]);
     rail.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
-      b.style.background = b.dataset.tab === id ? '#2e333f' : 'transparent';
+      const active = b.dataset.tab === id;
+      b.style.background = active ? '#2e333f' : 'transparent';
+      b.style.color = active ? '#9fd4ff' : '#c9ced6';
     });
   };
 
   for (const t of TABS) {
     const b = document.createElement('button');
     b.dataset.tab = t.id;
-    b.textContent = t.icon;
     b.title = t.title;
-    b.style.cssText = 'width:38px;height:38px;border-radius:8px;border:none;background:transparent;color:#e8eaed;font-size:18px;cursor:pointer;';
+    b.innerHTML = `<i class="${t.icon}"></i>`;
+    b.style.cssText = 'width:38px;height:38px;border-radius:8px;border:none;background:transparent;color:#c9ced6;font-size:16px;cursor:pointer;';
     b.onclick = () => renderTab(t.id as keyof typeof panels);
     rail.appendChild(b);
   }
 
-  // верхняя панель поверх вьюпорта
+  // Верхняя панель над viewport
   const topbar = el('div', {
-    style: 'position:absolute;top:8px;left:8px;display:flex;gap:6px;background:rgba(30,34,41,.8);padding:6px 10px;border-radius:8px;backdrop-filter:blur(6px);',
+    style: 'position:absolute;top:8px;left:8px;display:flex;gap:6px;background:rgba(30,34,41,.85);padding:6px 10px;border-radius:8px;backdrop-filter:blur(6px);z-index:5;',
   });
   viewportHost.appendChild(topbar);
 
-  const mkTop = (label: string, fn: () => void) => {
+  const mkTop = (icon: string, label: string, fn: () => void) => {
     const b = document.createElement('button');
-    b.textContent = label;
-    b.style.cssText = 'background:#242832;border:1px solid #3a4150;color:#e8eaed;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px;';
+    b.innerHTML = `<i class="${icon}"></i> ${label}`;
+    b.style.cssText = 'background:#242832;border:1px solid #3a4150;color:#e8eaed;padding:5px 10px;border-radius:6px;cursor:pointer;font-size:12px;display:inline-flex;align-items:center;gap:6px;';
     b.onclick = fn;
     topbar.appendChild(b);
   };
-
-  mkTop('▶ Play', () => {
+  mkTop('fa-solid fa-play', 'Play', () => {
     const id = state.getSelectedClipId();
     if (id) viewport.playClip(id);
   });
-  mkTop('⏸ Stop', () => viewport.stopAll());
-  mkTop('💾 Save', async () => {
+  mkTop('fa-solid fa-stop', 'Stop', () => viewport.stopAll());
+  mkTop('fa-solid fa-floppy-disk', 'Save', async () => {
     await cm.saveCharacter(state.getConfig() as any);
   });
 
