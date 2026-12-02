@@ -7,6 +7,16 @@
 - **@anim/editor** — визуальный редактор (vite): панели Parts / Animations / Timeline,
   viewport, режим проверки `?mode=verify`.
 
+## Скрины 0.0.3 - 0.0.5 версий
+
+![0.0.3](https://github.com/Gabryelf/Animation-Engine/blob/main/docs/screens/1.png)
+
+![0.0.4](https://github.com/Gabryelf/Animation-Engine/blob/main/docs/screens/2.png)
+
+![0.0.5](https://github.com/Gabryelf/Animation-Engine/blob/main/docs/screens/3.png)
+
+
+
 ## Быстрый старт
 
 ```bash
