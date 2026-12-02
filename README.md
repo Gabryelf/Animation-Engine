@@ -70,3 +70,29 @@ scene.add(character.renderer.getRoot() as THREE.Object3D);
 `CURRENT_VERSION = 3`. `normalizeConfig` сам прогоняет миграции:
 v1 (старые слоты left_arm/...) → v2 (полный слот-набор) → v3 (`geometry` → `mesh`).
 Редактор и игра должны всегда сохранять/читать через `normalizeConfig`.
+
+## Для хостинга меняем конфиг
+```json
+{
+  "name": "animation-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @anim/editor",
+    "build": "npm run build -w @anim/engine && npm run build -w @anim/editor && npx shx cp -r packages/editor/dist ./dist",
+    "typecheck": "npm run typecheck -w @anim/engine && npm run typecheck -w @anim/editor"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.5",
+    "shx": "^0.3.4" 
+  },
+  "dependencies": {
+    "lil-gui": "^0.21.0",
+    "three": "^0.187.0"
+  }
+}
+```
