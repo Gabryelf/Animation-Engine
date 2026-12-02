@@ -30,14 +30,9 @@ export class KeyframeInspector {
 
     // --- Общие настройки клипа ---
     this.host.appendChild(el('div', { textContent: 'Clip', style: 'font:600 12px system-ui;color:#9aa3b2;' }));
-
     const name = el('input', { value: clip.name, style: inputStyle });
     name.oninput = () => this.state.updateClipMeta({ name: name.value });
     this.host.appendChild(el('label', { textContent: 'name', style: labelStyle }, [name]));
-
-    const dur = el('input', { type: 'number', value: String(clip.duration), step: '0.1', style: inputStyle });
-    dur.onchange = () => this.state.updateClipMeta({ duration: Math.max(0.05, +dur.value) });
-    this.host.appendChild(el('label', { textContent: 'duration (s)', style: labelStyle }, [dur]));
 
     const loop = el('input', { type: 'checkbox' });
     loop.checked = clip.loop;
@@ -53,7 +48,22 @@ export class KeyframeInspector {
     typeSel.onchange = () => this.state.updateClipMeta({ type: typeSel.value as AnimationType });
     this.host.appendChild(el('label', { textContent: 'type', style: labelStyle }, [typeSel]));
 
-    // --- Выбранный ключ ---
+    if (clip.mode === 'sequence') {
+      this.host.appendChild(el('div', {
+        textContent:
+          `Покадровый клип: ${clip.frames?.length ?? 0} кадров, ` +
+          `суммарная длительность ${clip.duration.toFixed(2)}s. ` +
+          `Длительность задаётся в панели кадров внизу; правка поз — на вкладке Parts.`,
+        style: 'font:11px system-ui;color:#8b93a1;margin-top:6px;line-height:1.4;',
+      }));
+      return;
+    }
+
+    // --- timeline: длительность и ключи ---
+    const dur = el('input', { type: 'number', value: String(clip.duration), step: '0.1', style: inputStyle });
+    dur.onchange = () => this.state.updateClipMeta({ duration: Math.max(0.05, +dur.value) });
+    this.host.appendChild(el('label', { textContent: 'duration (s)', style: labelStyle }, [dur]));
+
     const sel = this.state.getSelectedKeyframe();
     if (!sel) {
       this.host.appendChild(el('div', {
@@ -67,14 +77,12 @@ export class KeyframeInspector {
       textContent: `Key @ ${kf.time.toFixed(2)}s · ${track.target}.${track.property}`,
       style: 'font:600 12px system-ui;color:#e8eaed;margin-top:6px;',
     }));
-
     const timeInput = el('input', { type: 'number', value: String(kf.time), step: '0.01', style: inputStyle });
     timeInput.onchange = () => {
       const max = clip.duration;
       this.state.updateKeyframe(track, kf, { time: Math.max(0, Math.min(max, +timeInput.value)) });
     };
     this.host.appendChild(el('label', { textContent: 'time (s)', style: labelStyle }, [timeInput]));
-
     for (const axis of ['x', 'y', 'z'] as const) {
       const inp = el('input', { type: 'number', value: String(kf.value[axis]), step: '0.01', style: inputStyle });
       inp.onchange = () => {
@@ -82,7 +90,6 @@ export class KeyframeInspector {
       };
       this.host.appendChild(el('label', { textContent: axis, style: labelStyle }, [inp]));
     }
-
     const easingSel = el('select', { style: inputStyle });
     for (const e of Object.values(EasingType)) {
       const o = el('option', { value: e, textContent: e });
@@ -91,7 +98,6 @@ export class KeyframeInspector {
     }
     easingSel.onchange = () => this.state.updateKeyframe(track, kf, { easing: easingSel.value as EasingType });
     this.host.appendChild(el('label', { textContent: 'easing', style: labelStyle }, [easingSel]));
-
     this.host.appendChild(button('🗑 удалить ключ', () => this.state.removeKeyframe(track, kf)));
   }
 }

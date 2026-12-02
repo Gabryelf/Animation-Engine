@@ -19,46 +19,46 @@ export class Viewport {
   character!: Character;
 
   private clock = new THREE.Clock();
-  private selectionHelper: THREE.BoxHelper | null = null;
-  private lastPartSnapshots = new Map<BodySlot, string>();
+  private unsubState: (() => void) | null = null;
   private unsubscribeCatalog: (() => void) | null = null;
+  private lastPartSnapshots = new Map<BodySlot, string>();
+  private lastStructSig = new Map<BodySlot, string>();
+  private selectionHelper: THREE.BoxHelper | null = null;
 
-  constructor(private readonly root: HTMLElement, private readonly state: EditorState) {
+  constructor(
+    private readonly host: HTMLElement,
+    private readonly state: EditorState,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setSize(host.clientWidth || 800, host.clientHeight || 600);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    host.appendChild(this.renderer.domElement);
+
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#1a1d24');
     this.scene.add(new THREE.GridHelper(10, 20, 0x444a55, 0x2a2e36));
-    this.scene.add(new THREE.AxesHelper(1.5));
+
+    this.camera = new THREE.PerspectiveCamera(
+      60, (host.clientWidth || 800) / Math.max(1, host.clientHeight || 600), 0.1, 100,
+    );
+    this.camera.position.set(3, 2.5, 4);
+
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.6));
     const dir = new THREE.DirectionalLight(0xffffff, 1.4);
     dir.position.set(5, 8, 5);
     this.scene.add(dir);
-
-    this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
-    this.camera.position.set(3, 2.5, 4);
-
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.root.appendChild(this.renderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, 1.2, 0);
     this.controls.enableDamping = true;
 
     this.provider = new HybridMeshProvider('/assets/models/');
-
     this.character = this.buildCharacter();
     this.scene.add(this.character.renderer.getRoot() as THREE.Object3D);
-    this.character.getMixer().play('idle', 0);
-
     this.snapshotParts();
-    state.subscribe((kind) => this.onState(kind));
 
-    // Подписка на каталог моделей: как только модель загрузилась —
-    // пересобрать персонажа (простейший и надёжный способ обновить визуал).
+    this.unsubState = state.subscribe((kind) => this.onState(kind));
     this.unsubscribeCatalog = ModelCatalog.onChange(() => this.rebuildAll());
-
-    // Префетч всех моделей, которые использует текущий конфиг, и всех
-    // моделей по типу частей — чтобы селект в PartsPanel был живым.
     void this.prefetchAll();
 
     this.resize();
@@ -66,30 +66,26 @@ export class Viewport {
     this.animate();
   }
 
-  private async prefetchAll(): Promise<void> {
-    await ModelCatalog.ready();
-    // 1. Все модели, которые уже используются.
-    const usedPaths: string[] = [];
-    for (const p of this.state.getConfig().bodyParts) {
-      if (p.mesh.kind === 'model' && p.mesh.path) usedPaths.push(p.mesh.path);
-    }
-    // 2. Все модели по типам частей, которые встречаются в конфиге.
-    const types = new Set(this.state.getConfig().bodyParts.map((p) => p.type));
-    for (const t of types) await ModelCatalog.loadForType(t);
-    await Promise.all(usedPaths.map((p) => ModelCatalog.load(p)));
+  public dispose() {
+    this.unsubState?.();
+    this.unsubscribeCatalog?.();
+    this.character?.dispose();
+    this.renderer.dispose();
   }
 
   public playClip(id: string, fadeIn = 0.2) {
+    if (!this.character.getMixer().hasClip(id)) this.rebuildAll();
+    if (!this.character.getMixer().hasClip(id)) return;
     this.character.getMixer().play(id, fadeIn);
     this.state.setPlaying(id);
   }
+
   public stopAll(fadeOut = 0.2) {
     this.character.getMixer().stop(undefined, fadeOut);
     this.state.setPlaying(null);
   }
 
   private buildCharacter(): Character {
-    // Прокинуть в provider уже загруженные модели.
     for (const p of this.state.getConfig().bodyParts) {
       if (p.mesh.kind === 'model') {
         const obj = ModelCatalog.get(p.mesh.path);
@@ -102,76 +98,115 @@ export class Viewport {
     );
   }
 
+  /** Структурная сигнатура части: смена parent/follow требует пересборки. */
+  private structSig(p: IBodyPartConfig): string {
+    return JSON.stringify({ parent: p.parent ?? null, follow: p.follow ?? undefined });
+  }
+
   private snapshotParts() {
     this.lastPartSnapshots.clear();
+    this.lastStructSig.clear();
     for (const p of this.state.getConfig().bodyParts) {
       this.lastPartSnapshots.set(p.slot, JSON.stringify(p));
+      this.lastStructSig.set(p.slot, this.structSig(p));
     }
   }
 
   private onState(kind: StateChangeKind) {
-    if (kind === 'structure') this.rebuildAll();
-    else this.applyPartChanges();
+    this.syncParts();
     this.updateSelectionHelper();
+    void kind;
   }
 
-  private rebuildAll() {
-    const playing = this.state.getPlayingClipId();
-    this.scene.remove(this.character.renderer.getRoot() as THREE.Object3D);
-    this.character.dispose();
-    this.character = this.buildCharacter();
-    this.scene.add(this.character.renderer.getRoot() as THREE.Object3D);
-    if (playing && this.character.getMixer().hasClip(playing)) {
-      this.character.getMixer().play(playing, 0);
-    } else {
-      this.character.getMixer().play('idle', 0);
-      this.state.setPlaying('idle');
-    }
-    this.snapshotParts();
-  }
+  private syncParts() {
+    const parts = this.state.getConfig().bodyParts;
+    const slots = new Set(parts.map((p) => p.slot));
+    const structural =
+      slots.size !== this.lastStructSig.size ||
+      parts.some((p) => this.lastStructSig.get(p.slot) !== this.structSig(p));
+    if (structural) { this.rebuildAll(); return; }
 
-  private applyPartChanges() {
-    for (const p of this.state.getConfig().bodyParts) {
-      const snap = JSON.stringify(p);
-      if (this.lastPartSnapshots.get(p.slot) === snap) continue;
-      this.lastPartSnapshots.set(p.slot, snap);
-      // Если модель уже в каталоге, регистрируем её в провайдере.
+    for (const p of parts) {
+      const full = JSON.stringify(p);
+      const prev = this.lastPartSnapshots.get(p.slot);
+      if (prev === full) continue;
+      this.lastPartSnapshots.set(p.slot, full);
+
       if (p.mesh.kind === 'model') {
         const obj = ModelCatalog.get(p.mesh.path);
         if (obj) this.provider.registerModel(p.mesh.path, obj);
       }
-      this.character.replacePart(clone(p) as IBodyPartConfig);
+      const prevMeshSig = prev !== undefined ? meshSigOf(prev) : undefined;
+      if (prevMeshSig === undefined || prevMeshSig !== meshSigOf(full)) {
+        this.character.replacePart(clone(p) as IBodyPartConfig);
+      } else {
+        this.character.skeleton.applyPart(p);
+        // Обновляем rest-позу: сдвинулось смещение — сдвинулась точка спавна.
+        this.character.renderer.updateRest(p);
+      }
     }
+  }
+
+  private rebuildAll() {
+    const playing = this.state.getPlayingClipId();
+    if (this.character) {
+      this.scene.remove(this.character.renderer.getRoot() as THREE.Object3D);
+      this.character.dispose();
+    }
+    this.character = this.buildCharacter();
+    this.scene.add(this.character.renderer.getRoot() as THREE.Object3D);
+    if (playing && this.character.getMixer().hasClip(playing)) {
+      this.character.getMixer().play(playing, 0);
+    }
+    this.snapshotParts();
+  }
+
+  private async prefetchAll(): Promise<void> {
+    await ModelCatalog.ready();
+    const usedPaths: string[] = [];
+    for (const p of this.state.getConfig().bodyParts) {
+      if (p.mesh.kind === 'model' && p.mesh.path) usedPaths.push(p.mesh.path);
+    }
+    const types = new Set(this.state.getConfig().bodyParts.map((p) => p.type));
+    for (const t of types) await ModelCatalog.loadForType(t);
+    await Promise.all(usedPaths.map((p) => ModelCatalog.load(p)));
+    this.rebuildAll();
   }
 
   private updateSelectionHelper() {
     if (this.selectionHelper) {
       this.scene.remove(this.selectionHelper);
-      this.selectionHelper.dispose();
       this.selectionHelper = null;
     }
     const slot = this.state.getSelectedSlot();
-    if (!slot) return;
+    if (!slot || !this.character) return;
     const obj = (this.character.renderer as ThreeRenderer).getObject(slot);
     if (!obj) return;
-    this.selectionHelper = new THREE.BoxHelper(obj, 0xffcc00);
+    this.selectionHelper = new THREE.BoxHelper(obj, 0x9fd4ff);
     this.scene.add(this.selectionHelper);
   }
 
   private resize() {
-    const w = this.root.clientWidth;
-    const h = this.root.clientHeight;
+    const w = this.host.clientWidth || 800;
+    const h = this.host.clientHeight || 600;
     this.renderer.setSize(w, h);
-    this.camera.aspect = w / h;
+    this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
   }
 
-  private animate = () => {
-    requestAnimationFrame(this.animate);
+  private animate() {
+    requestAnimationFrame(() => this.animate());
     const dt = Math.min(this.clock.getDelta(), 0.1);
-    this.character.update(dt);
+    if (this.character) {
+      this.character.update(dt);
+      this.selectionHelper?.update();
+    }
     this.controls.update();
-    if (this.selectionHelper) this.selectionHelper.update();
     this.renderer.render(this.scene, this.camera);
-  };
+  }
+}
+
+function meshSigOf(partJson: string): string {
+  const p = JSON.parse(partJson) as IBodyPartConfig;
+  return JSON.stringify({ mesh: p.mesh, material: p.material });
 }

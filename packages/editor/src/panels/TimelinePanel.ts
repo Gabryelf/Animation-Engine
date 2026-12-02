@@ -3,56 +3,58 @@ import { EditorState } from '../state/EditorState';
 import { el } from '../ui/dom';
 import type { IAnimationTrackData, IKeyframe, AnimatableProperty } from '@anim/engine';
 
+const btnStyle =
+  'padding:3px 8px;border-radius:4px;border:1px solid #3a4150;background:#242832;color:#e8eaed;cursor:pointer;font-size:11px;';
+
 export class TimelinePanel {
   readonly root: HTMLElement;
   private canvas: HTMLCanvasElement;
-  private ctx: CanvasRenderingContext2D;
   private header: HTMLElement;
   private toolbar: HTMLElement;
-  private padding = 44;
+  private notice: HTMLElement;
+  private padding = 24;
+  private rowH = 20;
+  private headH = 18;
   private dragging: 'cursor' | { track: IAnimationTrackData; kf: IKeyframe } | null = null;
 
   constructor(private readonly state: EditorState) {
     this.root = el('div', {
-      style: 'height:220px;background:#1a1d24;border-top:1px solid #2a2f38;display:flex;flex-direction:column;',
+      style: 'border-top:1px solid #2a2f38;background:#14171d;flex:0 0 auto;',
     });
-
-    this.header = el('div', {
-      style: 'display:flex;gap:6px;align-items:center;padding:6px 12px;font:600 12px system-ui;color:#9aa3b2;border-bottom:1px solid #2a2f38;',
-    });
+    this.header = el('div', { style: 'padding:4px 10px;font:11px ui-monospace;color:#8b93a1;' });
     this.root.appendChild(this.header);
 
-    this.toolbar = el('div', { style: 'display:flex;gap:4px;padding:4px 8px;border-bottom:1px solid #232730;flex-wrap:wrap;' });
+    this.toolbar = el('div', { style: 'display:flex;gap:6px;padding:2px 10px;align-items:center;' });
     this.root.appendChild(this.toolbar);
 
-    this.canvas = el('canvas', { style: 'flex:1;width:100%;display:block;cursor:crosshair;' });
+    this.canvas = document.createElement('canvas');
+    this.canvas.style.cssText = 'display:block;width:100%;height:160px;';
     this.root.appendChild(this.canvas);
-    this.ctx = this.canvas.getContext('2d')!;
+
+    this.notice = el('div', {
+      textContent: 'Выбран покадровый клип — редактируйте кадры в панели ниже. Таймлайн здесь неактивен.',
+      style: 'padding:10px;font:12px system-ui;color:#8b93a1;display:none;',
+    });
+    this.root.appendChild(this.notice);
 
     this.buildToolbar();
     this.bindCanvas();
-    state.subscribe(() => { this.renderHeader(); this.draw(); });
-    new ResizeObserver(() => this.draw()).observe(this.root);
-    this.renderHeader();
-    this.draw();
+    state.subscribe(() => this.render());
+    this.render();
   }
 
   private buildToolbar() {
     const t = this.toolbar;
-    const mk = (label: string, fn: () => void, title = '') => {
-      const b = document.createElement('button');
-      b.textContent = label;
-      b.title = title;
-      b.style.cssText = 'padding:3px 8px;border-radius:4px;border:1px solid #3a4150;background:#242832;color:#e8eaed;cursor:pointer;font-size:11px;';
-      b.onclick = fn;
+    t.innerHTML = '';
+    const mk = (label: string, fn: () => void, title?: string) => {
+      const b = el('button', { textContent: label, title: title ?? label, style: btnStyle });
+      b.addEventListener('click', fn);
       t.appendChild(b);
     };
-
-    mk('⏮ 0', () => this.state.setCursorTime(0), 'В начало клипа');
-    mk('+ key', () => {
-      const part = this.state.getSelectedPart();
-      if (!part) return;
-      this.state.addKeyframeAtCursor(part.slot, this.state.getSelectedProperty());
+    mk('＋ key', () => {
+      const slot = this.state.getSelectedSlot();
+      if (!slot) return;
+      this.state.addKeyframeAtCursor(slot, this.state.getSelectedProperty());
     }, 'Добавить ключ выбранной части/свойства в позицию курсора');
     mk('− key', () => {
       const sel = this.state.getSelectedKeyframe();
@@ -63,9 +65,9 @@ export class TimelinePanel {
       const t0 = this.state.getCursorTime();
       this.state.setCursorTime(Math.round(t0 * 10) / 10);
     }, 'Округлить курсор до 0.1с');
-
     const propSel = document.createElement('select');
-    propSel.style.cssText = 'padding:3px 6px;border-radius:4px;border:1px solid #3a4150;background:#242832;color:#e8eaed;font-size:11px;';
+    propSel.style.cssText =
+      'padding:3px 6px;border-radius:4px;border:1px solid #3a4150;background:#242832;color:#e8eaed;font-size:11px;';
     for (const p of ['rotation', 'position', 'scale'] as const) {
       const o = document.createElement('option');
       o.value = p; o.textContent = p;
@@ -76,11 +78,24 @@ export class TimelinePanel {
     t.appendChild(propSel);
   }
 
-  private renderHeader() {
+  private render() {
     const clip = this.state.getSelectedClip();
-    this.header.textContent = clip
-      ? `Timeline — ${clip.name} · ${clip.duration.toFixed(2)}s · ${clip.loop ? 'loop' : 'once'} · ${clip.tracks.length} tracks · t=${this.state.getCursorTime().toFixed(2)}`
-      : 'Timeline — no clip selected';
+    const isSequence = !!clip && clip.mode === 'sequence';
+    this.canvas.style.display = isSequence ? 'none' : 'block';
+    this.toolbar.style.display = isSequence ? 'none' : 'flex';
+    this.notice.style.display = isSequence ? 'block' : 'none';
+    if (!clip) {
+      this.header.textContent = 'Timeline — клип не выбран';
+      return;
+    }
+    if (isSequence) {
+      this.header.textContent = `Timeline — ${clip.name} · покадровый режим`;
+      return;
+    }
+    this.header.textContent =
+      `Timeline — ${clip.name} · ${clip.duration.toFixed(2)}s · ${clip.loop ? 'loop' : 'once'} · ` +
+      `${clip.tracks.length} tracks · t=${this.state.getCursorTime().toFixed(2)}`;
+    this.draw();
   }
 
   private toTime(x: number): number {
@@ -88,12 +103,28 @@ export class TimelinePanel {
     const usable = w - this.padding * 2;
     const clip = this.state.getSelectedClip();
     if (!clip) return 0;
-    return Math.max(0, Math.min(clip.duration, ((x - this.padding) / usable) * clip.duration));
+    return Math.max(0, Math.min(clip.duration, ((x - this.padding) / Math.max(1, usable)) * clip.duration));
+  }
+
+  private hitTest(x: number, y: number): { track: IAnimationTrackData; kf: IKeyframe } | null {
+    const clip = this.state.getSelectedClip();
+    if (!clip || clip.mode === 'sequence') return null;
+    const w = this.canvas.clientWidth;
+    const usable = w - this.padding * 2;
+    const xOf = (t: number) => this.padding + (t / Math.max(0.01, clip.duration)) * usable;
+    for (const track of clip.tracks) {
+      const rowY = this.headH + clip.tracks.indexOf(track) * this.rowH;
+      for (const kf of track.keyframes) {
+        const kx = xOf(kf.time);
+        const ky = rowY + this.rowH / 2;
+        if (Math.hypot(x - kx, y - ky) <= 7) return { track, kf };
+      }
+    }
+    return null;
   }
 
   private bindCanvas() {
     const c = this.canvas;
-
     c.addEventListener('pointerdown', (e) => {
       const rect = c.getBoundingClientRect();
       const x = e.clientX - rect.left;
@@ -109,7 +140,6 @@ export class TimelinePanel {
       c.setPointerCapture(e.pointerId);
       this.draw();
     });
-
     c.addEventListener('pointermove', (e) => {
       if (!this.dragging) return;
       const rect = c.getBoundingClientRect();
@@ -125,93 +155,69 @@ export class TimelinePanel {
       }
       this.draw();
     });
-
     c.addEventListener('pointerup', (e) => {
       this.dragging = null;
       try { c.releasePointerCapture(e.pointerId); } catch {}
     });
   }
 
-  private hitTest(x: number, y: number): { track: IAnimationTrackData; kf: IKeyframe } | null {
-    const clip = this.state.getSelectedClip();
-    if (!clip) return null;
-    const w = this.canvas.clientWidth;
-    const h = this.canvas.clientHeight;
-    const pxPerSec = (w - this.padding * 2) / clip.duration;
-    const rowH = Math.max(18, (h - 16) / Math.max(1, clip.tracks.length));
-    for (let ti = 0; ti < clip.tracks.length; ti++) {
-      const track = clip.tracks[ti];
-      const cy = 16 + ti * rowH + rowH / 2;
-      if (Math.abs(y - cy) > 10) continue;
-      for (const kf of track.keyframes) {
-        const kx = this.padding + kf.time * pxPerSec;
-        if (Math.abs(x - kx) < 6) return { track, kf };
-      }
-    }
-    return null;
-  }
-
   private draw() {
-    const c = this.canvas;
-    const dpr = Math.min(devicePixelRatio, 2);
-    const w = c.clientWidth;
-    const h = c.clientHeight;
-    c.width = w * dpr;
-    c.height = h * dpr;
-    const ctx = this.ctx;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
     const clip = this.state.getSelectedClip();
-    if (!clip) return;
-    const pad = this.padding;
-    const usable = w - pad * 2;
-    const pxPerSec = usable / clip.duration;
+    const c = this.canvas;
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, c.clientWidth);
+    const h = 160;
+    c.width = Math.floor(w * dpr);
+    c.height = Math.floor(h * dpr);
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#14171d';
+    ctx.fillRect(0, 0, w, h);
+    if (!clip || clip.mode === 'sequence') return;
 
-    // линейка
+    const usable = w - this.padding * 2;
+    const xOf = (t: number) => this.padding + (t / Math.max(0.01, clip.duration)) * usable;
+
+    // Сетка времени
+    const step = clip.duration > 4 ? 1 : clip.duration > 1.5 ? 0.5 : 0.25;
     ctx.strokeStyle = '#2a2f38';
-    ctx.beginPath();
-    ctx.moveTo(pad, 0); ctx.lineTo(pad, h);
-    ctx.moveTo(w - pad, 0); ctx.lineTo(w - pad, h);
-    ctx.stroke();
-
-    const ticks = Math.max(2, Math.floor(clip.duration * 4));
-    for (let i = 0; i <= ticks; i++) {
-      const t = (i / ticks) * clip.duration;
-      const x = pad + t * pxPerSec;
-      ctx.strokeStyle = i % 2 === 0 ? '#2a2f38' : '#232730';
+    ctx.fillStyle = '#6f7682';
+    ctx.font = '10px ui-monospace';
+    ctx.lineWidth = 1;
+    for (let t = 0; t <= clip.duration + 1e-6; t += step) {
+      const x = xOf(t);
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-      ctx.fillStyle = '#8b93a1';
-      ctx.font = '10px ui-monospace,monospace';
-      ctx.fillText(t.toFixed(2), x + 3, 11);
+      ctx.fillText(`${t.toFixed(2)}s`, x + 2, this.headH - 4);
     }
 
-    const sel = this.state.getSelectedKeyframe();
-    const rowH = Math.max(18, (h - 16) / Math.max(1, clip.tracks.length));
-    clip.tracks.forEach((track, ti) => {
-      const y = 16 + ti * rowH + rowH / 2;
-      ctx.fillStyle = '#c9ced6'; ctx.font = '11px system-ui';
-      ctx.fillText(`${track.target}.${track.property}`, 4, y + 3);
-      ctx.strokeStyle = '#3a4150';
-      ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
-
-      track.keyframes.forEach((kf) => {
-        const x = pad + kf.time * pxPerSec;
-        const isSel = sel?.kf === kf;
-        ctx.fillStyle = isSel ? '#ffcc00' : '#e0a800';
+    // Строки треков
+    clip.tracks.forEach((track, i) => {
+      const y = this.headH + i * this.rowH;
+      if (i % 2 === 1) {
+        ctx.fillStyle = '#181c23';
+        ctx.fillRect(0, y, w, this.rowH);
+      }
+      ctx.fillStyle = '#8b93a1';
+      ctx.font = '10px system-ui';
+      ctx.fillText(`${track.target}.${track.property}`, 4, y + this.rowH - 6);
+      for (const kf of track.keyframes) {
+        const kx = xOf(kf.time);
+        const ky = y + this.rowH / 2;
+        const sel = this.state.getSelectedKeyframe();
+        const isSel = sel?.track === track && sel?.kf === kf;
         ctx.beginPath();
-        ctx.arc(x, y, isSel ? 5 : 4, 0, Math.PI * 2);
+        ctx.arc(kx, ky, isSel ? 5 : 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = isSel ? '#9fd4ff' : '#e8a33d';
         ctx.fill();
-        if (isSel) {
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-          ctx.lineWidth = 1;
-        }
-      });
+        ctx.strokeStyle = '#14171d';
+        ctx.stroke();
+      }
     });
 
-    const cx = pad + this.state.getCursorTime() * pxPerSec;
-    ctx.strokeStyle = '#3a6ec7';
+    // Курсор
+    const cx = xOf(this.state.getCursorTime());
+    ctx.strokeStyle = '#9fd4ff';
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
     ctx.lineWidth = 1;

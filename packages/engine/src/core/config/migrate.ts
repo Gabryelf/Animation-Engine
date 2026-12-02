@@ -2,7 +2,7 @@
 import { ICharacterConfig, BodySlot } from '../interfaces/ICharacter';
 import { findMissingHumanoidSlots, makePartFromTemplate, DEFAULT_PARENT } from './bodyPartDefaults';
 
-export const CURRENT_VERSION = 4;
+export const CURRENT_VERSION = 5;
 
 const VALID_SLOTS = new Set<string>(Object.values(BodySlot));
 
@@ -41,11 +41,10 @@ export function migrateConfig(cfg: ICharacterConfig): ICharacterConfig {
   let from: number = (cfg as any).version ?? 1;
   if (from < 2) cfg = migrateV1toV2(cfg);
   if (from < 3) cfg = migrateV2toV3(cfg);
-
-  // Всегда прогоняем v3→v4: идемпотентна, чинит primitive→model
-  // даже в конфигах с version=4, но со старыми primitive-частями.
+  // v3→v4 идемпотентна — всегда запускаем, чтобы починить primitive в конфигах
+  // с уже-version=4 (баг старой версии).
   cfg = migrateV3toV4(cfg);
-
+  if (from < 5) cfg = migrateV4toV5(cfg);
   cfg = repairParents(cfg);
   (cfg as any).version = CURRENT_VERSION;
   return cfg;
@@ -96,10 +95,8 @@ function migrateV3toV4(cfg: ICharacterConfig): ICharacterConfig {
     (part as any).type = newType;
 
     if (part.mesh.kind === 'primitive') {
-      // Primitive больше не поддерживается — заменяем на model с дефолтным путём.
       part.mesh = { kind: 'model', path: `${newType}/1.glb` };
     } else if (part.mesh.kind === 'model') {
-      // Модель уже есть — проверить, что путь ведёт в правильную папку.
       const oldBase = part.mesh.path.replace(/^.*\//, '').replace(/\.glb$/i, '') || '1';
       const targetPath = `${newType}/${oldBase}.glb`;
       if (!part.mesh.path.startsWith(`${newType}/`)) {
@@ -107,5 +104,11 @@ function migrateV3toV4(cfg: ICharacterConfig): ICharacterConfig {
       }
     }
   }
+  return cfg;
+}
+
+/** v4 → v5: удалить все пользовательские клипы, оставить только builtin. */
+function migrateV4toV5(cfg: ICharacterConfig): ICharacterConfig {
+  cfg.animations = (cfg.animations ?? []).filter((a) => (a as any).builtin === true);
   return cfg;
 }

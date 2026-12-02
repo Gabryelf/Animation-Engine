@@ -1,7 +1,8 @@
 // packages/engine/src/core/config/normalize.ts
 import {
   ICharacterConfig, IBodyPartConfig, BodySlot, MeshSource,
-  EasingType, AnimationType,
+  EasingType, AnimationType, AnimationMode, IAnimationClipData, IAnimationFrameData,
+  IFollowConfig,
 } from '../interfaces/ICharacter';
 import { migrateConfig, CURRENT_VERSION } from './migrate';
 
@@ -12,9 +13,10 @@ const DEFAULTS = {
   scale: { x: 1, y: 1, z: 1 },
 };
 
+const VALID_SLOTS = new Set<string>(Object.values(BodySlot));
+
 export function normalizeConfig(cfg: ICharacterConfig): ICharacterConfig {
   cfg = migrateConfig(cfg as any);
-
   return {
     version: CURRENT_VERSION,
     id: cfg.id,
@@ -32,6 +34,7 @@ function normalizePart(p: IBodyPartConfig): IBodyPartConfig {
     type: p.type ?? 'part',
     slot: p.slot as BodySlot,
     parent: p.parent as BodySlot | undefined,
+    follow: normalizeFollow(anyP.follow),
     mesh: normalizeMesh(anyP.mesh ?? anyP.geometry),
     material: {
       color: p.material?.color ?? DEFAULTS.material.color,
@@ -44,6 +47,19 @@ function normalizePart(p: IBodyPartConfig): IBodyPartConfig {
   };
 }
 
+function normalizeFollow(v: any): IFollowConfig | null | undefined {
+  if (v === null) return null;
+  if (v == null || typeof v !== 'object') return undefined;
+  const target = typeof v.target === 'string' && VALID_SLOTS.has(v.target)
+    ? (v.target as BodySlot)
+    : undefined;
+  return {
+    target,
+    position: v.position !== false,
+    rotation: v.rotation !== false,
+  };
+}
+
 function normalizeMesh(m: any): MeshSource {
   if (!m) return { kind: 'primitive', type: 'box', params: {} };
   if (m.kind === 'model') {
@@ -51,6 +67,7 @@ function normalizeMesh(m: any): MeshSource {
       kind: 'model',
       path: typeof m.path === 'string' ? m.path : '',
       nodeName: typeof m.nodeName === 'string' && m.nodeName ? m.nodeName : undefined,
+      autoFit: m.autoFit === false ? false : true,
     };
   }
   const allowed = ['box', 'sphere', 'cylinder', 'capsule', 'torso', 'head'] as const;
@@ -94,14 +111,16 @@ function normalizeParams(type: string, params: Record<string, number>): Record<s
   }
 }
 
-function normalizeClip(a: any) {
-  return {
+function normalizeClip(a: any): IAnimationClipData {
+  const mode: AnimationMode = a.mode === 'sequence' ? 'sequence' : 'timeline';
+
+  const clip: IAnimationClipData = {
     id: a.id,
     name: a.name,
     type: a.type ?? AnimationType.CUSTOM,
     duration: Math.max(0.01, a.duration || 1),
     loop: !!a.loop,
-    editor: a.editor ?? {},
+    mode,
     tracks: (a.tracks ?? []).map((t: any) => ({
       target: t.target,
       property: t.property,
@@ -115,7 +134,26 @@ function normalizeClip(a: any) {
         easing: k.easing ?? EasingType.LINEAR,
       })),
     })),
+    editor: a.editor ?? {},
+    builtin: a.builtin,
   };
+
+  if (mode === 'sequence') {
+    clip.frames = (a.frames ?? []).map((f: any): IAnimationFrameData => ({
+      duration: Math.max(0.01, f.duration || 0.2),
+      pose: (f.pose ?? []).map((p: any) => ({
+        slot: p.slot,
+        position: vec3n(p.position, DEFAULTS.position),
+        rotation: vec3n(p.rotation, DEFAULTS.rotation),
+        scale:    vec3n(p.scale,    DEFAULTS.scale),
+      })),
+      thumbnail: f.thumbnail,
+    }));
+    clip.duration = clip.frames!.reduce((s, f) => s + f.duration, 0);
+    if (clip.duration <= 0) clip.duration = 1;
+  }
+
+  return clip;
 }
 
 function num(v: unknown, fallback: number): number {

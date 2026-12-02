@@ -5,21 +5,15 @@ import { BodyPartAccessor } from './tracks';
 import { clamp01 } from '../core/math/vec3';
 
 export interface MixerTarget {
-  /** Возвращает accessor для слота или undefined, если части нет. */
   getAccessor(slot: BodySlot): BodyPartAccessor | undefined;
 }
 
 interface ActiveClip {
   clip: AnimationClip;
-  /** Собственное «внутреннее» время клипа. */
   time: number;
-  /** Вес [0..1]; при cross-fade плавно переходит. */
   weight: number;
-  /** Целевой вес для автоматического fade. */
   targetWeight: number;
-  /** Скорость изменения веса (1/сек). 0 — не менять. */
   weightSpeed: number;
-  /** Уже проигрывается? */
   playing: boolean;
 }
 
@@ -40,10 +34,6 @@ export class AnimationMixer {
     return this.clips.has(id);
   }
 
-  /**
-   * Запустить клип. Если fadeIn > 0, вес плавно нарастает от 0 до 1,
-   * а все остальные активные клипы плавно уходят в 0 (cross-fade).
-   */
   public play(clipId: string, fadeIn = 0, exclusive = true): void {
     const clip = this.clips.get(clipId);
     if (!clip) throw new Error(`Unknown clip: ${clipId}`);
@@ -91,7 +81,6 @@ export class AnimationMixer {
   }
 
   public update(dt: number): void {
-    // 1. Обновляем веса и время, удаляем мёртвые клипы.
     for (const [id, a] of this.active) {
       if (a.weightSpeed > 0) {
         const dir = Math.sign(a.targetWeight - a.weight);
@@ -118,36 +107,62 @@ export class AnimationMixer {
         this.active.delete(id);
       }
     }
-    // 2. Собираем итоговые значения по (slot, property) и применяем один раз.
-    // Это решает проблему «два трека перетирают друг друга».
+
     type Key = `${BodySlot}:${string}`;
     const acc = new Map<Key, { slot: BodySlot; property: string; value: { x: number; y: number; z: number }; weight: number }>();
+
     for (const a of this.active.values()) {
       if (a.weight <= 0) continue;
-      for (const track of a.clip.tracks) {
-        const key = `${track.target}:${track.property}` as Key;
-        // Извлекаем значение трека через фиктивный accessor.
-        const tmp = createCaptureAccessor();
-        track.apply(a.time, tmp);
-        const v = tmp.captured(track.property);
-        if (!v) continue;
-        const cur = acc.get(key);
-        if (!cur) {
-          acc.set(key, {
-            slot: track.target,
-            property: track.property,
-            value: { x: v.x * a.weight, y: v.y * a.weight, z: v.z * a.weight },
-            weight: a.weight,
-          });
-        } else {
-          cur.value.x += v.x * a.weight;
-          cur.value.y += v.y * a.weight;
-          cur.value.z += v.z * a.weight;
-          cur.weight += a.weight;
+
+      if (a.clip.mode === 'sequence') {
+        const pose = a.clip.sampleSequence(a.time);
+        if (!pose) continue;
+        for (const [slot, p] of pose) {
+          for (const prop of ['position', 'rotation', 'scale'] as const) {
+            const v = (p as any)[prop];
+            if (!v) continue;
+            const key = `${slot}:${prop}` as Key;
+            const cur = acc.get(key);
+            if (!cur) {
+              acc.set(key, {
+                slot,
+                property: prop,
+                value: { x: v.x * a.weight, y: v.y * a.weight, z: v.z * a.weight },
+                weight: a.weight,
+              });
+            } else {
+              cur.value.x += v.x * a.weight;
+              cur.value.y += v.y * a.weight;
+              cur.value.z += v.z * a.weight;
+              cur.weight += a.weight;
+            }
+          }
+        }
+      } else {
+        for (const track of a.clip.tracks) {
+          const key = `${track.target}:${track.property}` as Key;
+          const tmp = createCaptureAccessor();
+          track.apply(a.time, tmp);
+          const v = tmp.captured(track.property);
+          if (!v) continue;
+          const cur = acc.get(key);
+          if (!cur) {
+            acc.set(key, {
+              slot: track.target,
+              property: track.property,
+              value: { x: v.x * a.weight, y: v.y * a.weight, z: v.z * a.weight },
+              weight: a.weight,
+            });
+          } else {
+            cur.value.x += v.x * a.weight;
+            cur.value.y += v.y * a.weight;
+            cur.value.z += v.z * a.weight;
+            cur.weight += a.weight;
+          }
         }
       }
     }
-    // 3. Применяем смешанные значения к скелету.
+
     for (const { slot, property, value, weight } of acc.values()) {
       const part = this.target.getAccessor(slot);
       if (!part) continue;
@@ -168,16 +183,15 @@ export class AnimationMixer {
   }
 }
 
-/** Вспомогательный accessor, который просто запоминает что в него записали. */
 function createCaptureAccessor(): BodyPartAccessor & { captured(p: string): { x: number; y: number; z: number } | undefined } {
   const store: Record<string, { x: number; y: number; z: number }> = {};
   return {
     getPosition: () => store.position ?? { x: 0, y: 0, z: 0 },
     getRotation: () => store.rotation ?? { x: 0, y: 0, z: 0 },
-    getScale: () => store.scale ?? { x: 0, y: 0, z: 0 },
+    getScale: () => store.scale ?? { x: 1, y: 1, z: 1 },
     setPosition: (v) => { store.position = { ...v }; },
     setRotation: (v) => { store.rotation = { ...v }; },
     setScale: (v) => { store.scale = { ...v }; },
-    captured: (p) => store[p],
+    captured(p: string) { return store[p]; },
   };
 }

@@ -3,12 +3,10 @@ import {
   ICharacterConfig, BodySlot, AnimationType, EasingType,
   HUMANOID_REQUIRED_SLOTS, makePartFromTemplate, CURRENT_VERSION,
 } from '@anim/engine';
-
 export function makeDefaultConfig(): ICharacterConfig {
   const bodyParts = HUMANOID_REQUIRED_SLOTS
     .map(makePartFromTemplate)
     .filter((p): p is NonNullable<typeof p> => p !== null);
-
   return {
     version: CURRENT_VERSION,
     id: 'editor_humanoid',
@@ -19,6 +17,7 @@ export function makeDefaultConfig(): ICharacterConfig {
       // ===== IDLE =====
       {
         id: 'idle', name: 'Idle', type: AnimationType.IDLE, duration: 2, loop: true,
+        mode: 'timeline', builtin: true,
         tracks: [
           {
             target: BodySlot.TORSO, property: 'rotation',
@@ -49,6 +48,7 @@ export function makeDefaultConfig(): ICharacterConfig {
       // ===== WALK =====
       {
         id: 'walk', name: 'Walk', type: AnimationType.WALK, duration: 1, loop: true,
+        mode: 'timeline', builtin: true,
         tracks: [
           {
             target: BodySlot.LEFT_THIGH, property: 'rotation',
@@ -131,6 +131,7 @@ export function makeDefaultConfig(): ICharacterConfig {
       // ===== ATTACK =====
       {
         id: 'attack', name: 'Attack', type: AnimationType.ATTACK, duration: 1.0, loop: false,
+        mode: 'timeline', builtin: true,
         tracks: [
           {
             target: BodySlot.RIGHT_UPPER_ARM, property: 'rotation',

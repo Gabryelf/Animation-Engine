@@ -93,6 +93,8 @@ export class ModelMeshProvider implements MeshProvider {
       const child = instance.getObjectByName(mesh.nodeName);
       if (child) target = child;
     }
+    // autoFit: false — использовать модель как есть, без подгонки размера.
+    if ((mesh as any).autoFit !== false) this.normalizeInstance(target, part.slot);
 
     wrapper.add(target);
     this.normalizeInstance(target, part.slot);

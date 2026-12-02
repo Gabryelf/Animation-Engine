@@ -8,13 +8,14 @@ import { Viewport } from './viewport/Viewport';
 import { PartsPanel } from './panels/PartsPanel';
 import { AnimationPanel } from './panels/AnimationPanel';
 import { TimelinePanel } from './panels/TimelinePanel';
+import { SequencePanel } from './panels/SequencePanel';
 import { KeyframeInspector } from './panels/KeyframeInspector';
 import { el } from './ui/dom';
 
 const TABS = [
-  { id: 'parts', icon: 'fa-solid fa-bone',        title: 'Скелет / части' },
-  { id: 'anim',  icon: 'fa-solid fa-film',        title: 'Анимации' },
-  { id: 'keys',  icon: 'fa-solid fa-key',         title: 'Кадры (keyframes)' },
+  { id: 'parts', icon: 'fa-solid fa-bone', title: 'Скелет / части' },
+  { id: 'anim',  icon: 'fa-solid fa-film', title: 'Анимации' },
+  { id: 'keys',  icon: 'fa-solid fa-key',  title: 'Кадры (keyframes)' },
 ] as const;
 
 export async function runEditor() {
@@ -28,7 +29,6 @@ export async function runEditor() {
   });
   document.body.appendChild(root);
 
-  // Левая панель иконок
   const rail = el('div', {
     style: 'width:52px;background:#14171d;border-right:1px solid #2a2f38;display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:4px;flex-shrink:0;',
   });
@@ -36,19 +36,30 @@ export async function runEditor() {
 
   const state = new EditorState(config);
 
-  // Центр: сцена + таймлайн
   const center = el('div', { style: 'flex:1;display:flex;flex-direction:column;min-width:0;' });
   const viewportHost = el('div', { style: 'flex:1;position:relative;min-height:0;' });
   center.appendChild(viewportHost);
 
-  const timeline = new TimelinePanel(state);
-  center.appendChild(timeline.root);
-
+  // Нижняя панель: SequencePanel (покадрово) или TimelinePanel — по режиму выбранного клипа.
+  const bottomHost = el('div', { style: 'flex:0 0 auto;' });
+  center.appendChild(bottomHost);
   root.appendChild(center);
 
   const viewport = new Viewport(viewportHost, state);
 
-  // Правая панель (вкладки)
+  const playById = (id: string | null) => (id ? viewport.playClip(id) : viewport.stopAll());
+  const timelinePanel = new TimelinePanel(state);
+  const sequencePanel = new SequencePanel(state, playById);
+
+  const renderBottom = () => {
+    bottomHost.innerHTML = '';
+    bottomHost.appendChild(
+      state.getSelectedClipMode() === 'sequence' ? sequencePanel.root : timelinePanel.root,
+    );
+  };
+  state.subscribe((kind) => { if (kind === 'structure') renderBottom(); });
+  renderBottom();
+
   const rightHost = el('div', {
     className: 'side-panel',
     style: 'width:320px;display:flex;flex-direction:column;background:#1e2229;border-left:1px solid #2a2f38;overflow-y:auto;overflow-x:hidden;flex-shrink:0;',
@@ -57,7 +68,7 @@ export async function runEditor() {
 
   const panels = {
     parts: new PartsPanel(state).root,
-    anim: new AnimationPanel(state, (id) => id ? viewport.playClip(id) : viewport.stopAll()).root,
+    anim: new AnimationPanel(state, playById).root,
     keys: new KeyframeInspector(state).root,
   };
 
@@ -70,7 +81,6 @@ export async function runEditor() {
       b.style.color = active ? '#9fd4ff' : '#c9ced6';
     });
   };
-
   for (const t of TABS) {
     const b = document.createElement('button');
     b.dataset.tab = t.id;
@@ -81,7 +91,6 @@ export async function runEditor() {
     rail.appendChild(b);
   }
 
-  // Верхняя панель над viewport
   const topbar = el('div', {
     style: 'position:absolute;top:8px;left:8px;display:flex;gap:6px;background:rgba(30,34,41,.85);padding:6px 10px;border-radius:8px;backdrop-filter:blur(6px);z-index:5;',
   });
@@ -94,6 +103,7 @@ export async function runEditor() {
     b.onclick = fn;
     topbar.appendChild(b);
   };
+
   mkTop('fa-solid fa-play', 'Play', () => {
     const id = state.getSelectedClipId();
     if (id) viewport.playClip(id);

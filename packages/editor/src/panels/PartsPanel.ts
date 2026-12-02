@@ -101,6 +101,56 @@ export class PartsPanel {
     });
     hf.close();
 
+    // Follow — добровольная привязка «марионетка».
+    // undefined = как раньше (следует за parent), null = свободная часть,
+    // {target} = следует за выбранным слотом (позиция/поворот по флагам).
+    const ff = this.gui.addFolder('Follow (привязка)');
+    const followProxy: any = {
+      follow: part.follow === null ? 'none' : ((part.follow as any)?.target ?? 'parent'),
+      position: part.follow ? (part.follow as any).position !== false : true,
+      rotation: part.follow ? (part.follow as any).rotation !== false : true,
+    };
+    const rebuildFollow = () => {
+      this.state.patchPart(part.slot, (p) => { /* уже пропатчено */ }, false);
+      this.state.selectSlot(part.slot); // structural → пересборка сцены
+    };
+    ff.add(followProxy, 'follow', ['parent', 'none', ...allSlots] as any)
+      .name('следует за')
+      .onChange((v: string) => {
+        this.state.patchPart(part.slot, (p) => {
+          if (v === 'parent') delete p.follow;
+          else if (v === 'none') p.follow = null;
+          else p.follow = { target: v as BodySlot, position: followProxy.position, rotation: followProxy.rotation };
+        }, false);
+        rebuildFollow();
+      });
+    ff.add(followProxy, 'position').name('следовать позиции').onChange((v: boolean) => {
+      this.state.patchPart(part.slot, (p) => {
+        const cur = p.follow;
+        if (cur === undefined) p.follow = { position: v, rotation: true };
+        else if (cur === null) p.follow = v ? { position: true, rotation: false } : null;
+        else {
+          p.follow = { target: cur.target, position: v, rotation: cur.rotation === true };
+          if (!p.follow.position && !p.follow.rotation) p.follow = null;
+        }
+      }, false);
+      rebuildFollow();
+    });
+    ff.add(followProxy, 'rotation').name('следовать повороту').onChange((v: boolean) => {
+      this.state.patchPart(part.slot, (p) => {
+        const cur = p.follow;
+        if (cur === undefined) p.follow = { position: true, rotation: v };
+        else if (cur === null) p.follow = v ? { position: false, rotation: true } : null;
+        else {
+          p.follow = { target: cur.target, position: cur.position === true, rotation: v };
+          if (!p.follow.position && !p.follow.rotation) p.follow = null;
+        }
+      }, false);
+      rebuildFollow();
+    });
+    ff.close();
+
+
     const mat = this.gui.addFolder('Material');
     const matProxy = {
       color: part.material.color,
