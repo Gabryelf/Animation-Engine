@@ -152,12 +152,15 @@ export class EditorState {
   addEquipmentPart(slot: BodySlot): boolean {
     if (!EQUIPMENT_SLOTS.includes(slot)) return false;
     if (this.config.bodyParts.some((p) => p.slot === slot)) return false;
+  
+    // Путь модели по умолчанию: <slot>/1.glb (например, weapon/1.glb).
+    const type = slot; // slot совпадает с type для equipment
     const part: IBodyPartConfig = {
-      id: `${slot}_${Date.now().toString(36)}`,
-      type: slot,
+      id: `${type}_${Date.now().toString(36)}`,
+      type,
       slot,
       parent: BodySlot.TORSO,
-      mesh: { kind: 'primitive', type: 'box', params: { width: 0.2, height: 0.2, depth: 0.2 } },
+      mesh: { kind: 'model', path: `${type}/1.glb` },
       material: { color: '#bbbbbb' },
       position: { x: 0, y: 0, z: 0 },
       rotation: { x: 0, y: 0, z: 0 },

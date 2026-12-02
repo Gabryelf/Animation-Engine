@@ -1,8 +1,72 @@
 {
-    "version": 1,
-    "parts": {
-      "head":  ["head/1.glb"],
-      "torso": ["torso/1.glb"],
-      "sword": ["sword/1.glb"]
-    }
-  }
+  "version": 1,
+  "parts": {
+    "accessory": [
+      "accessory/1.glb"
+    ],
+    "armor": [
+      "armor/1.glb"
+    ],
+    "effect": [
+      "effect/1.glb"
+    ],
+    "head": [
+      "head/1.glb"
+    ],
+    "helmet": [
+      "helmet/1.glb"
+    ],
+    "hips": [
+      "hips/1.glb"
+    ],
+    "left_foot": [
+      "left_foot/1.glb"
+    ],
+    "left_forearm": [
+      "left_forearm/1.glb"
+    ],
+    "left_hand": [
+      "left_hand/1.glb"
+    ],
+    "left_shin": [
+      "left_shin/1.glb"
+    ],
+    "left_thigh": [
+      "left_thigh/1.glb"
+    ],
+    "left_upper_arm": [
+      "left_upper_arm/1.glb"
+    ],
+    "neck": [
+      "neck/1.glb"
+    ],
+    "right_foot": [
+      "right_foot/1.glb"
+    ],
+    "right_forearm": [
+      "right_forearm/1.glb"
+    ],
+    "right_hand": [
+      "right_hand/1.glb"
+    ],
+    "right_shin": [
+      "right_shin/1.glb"
+    ],
+    "right_thigh": [
+      "right_thigh/1.glb"
+    ],
+    "right_upper_arm": [
+      "right_upper_arm/1.glb"
+    ],
+    "sword": [
+      "sword/1.glb"
+    ],
+    "torso": [
+      "torso/1.glb"
+    ],
+    "weapon": [
+      "weapon/1.glb"
+    ]
+  },
+  "images": {}
+}

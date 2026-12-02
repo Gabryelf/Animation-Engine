@@ -4,15 +4,17 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export interface ModelManifest {
   version: number;
-  parts: Record<string, string[]>;
+  parts: Record<string, string[]>;   // type -> ['<type>/1.glb', ...]
+  images?: Record<string, string[]>; // type -> ['<type>/1.png', ...]
 }
 export type CatalogListener = () => void;
 
 const BASE_DIR = '/assets/models/';
+const IMAGE_DIR = '/assets/images/';
 const MANIFEST_URL = `${BASE_DIR}manifest.json`;
 
 class ModelCatalogImpl {
-  private manifest: ModelManifest = { version: 1, parts: {} };
+  private manifest: ModelManifest = { version: 1, parts: {}, images: {} };
   private loaded = new Map<string, THREE.Object3D>();
   private loading = new Set<string>();
   private failed = new Map<string, string>();
@@ -36,18 +38,15 @@ class ModelCatalogImpl {
       const res = await fetch(MANIFEST_URL, { cache: 'no-cache' });
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${MANIFEST_URL}`);
       const text = await res.text();
-      // Явная диагностика: если HTML — значит SPA-fallback, файла нет.
       if (text.trimStart().startsWith('<')) {
-        throw new Error(
-          `${MANIFEST_URL} returned HTML, not JSON. ` +
-          `Проверьте, что public/assets/models/manifest.json существует.`,
-        );
+        throw new Error(`${MANIFEST_URL} returned HTML, not JSON.`);
       }
       this.manifest = JSON.parse(text) as ModelManifest;
+      this.manifest.images = this.manifest.images ?? {};
       console.log('[ModelCatalog] manifest loaded:', Object.keys(this.manifest.parts));
     } catch (e) {
       console.warn('[ModelCatalog] manifest not loaded:', e);
-      this.manifest = { version: 1, parts: {} };
+      this.manifest = { version: 1, parts: {}, images: {} };
     }
     this.emit();
   }
@@ -61,11 +60,26 @@ class ModelCatalogImpl {
   listForType(partType: string): string[] {
     return this.manifest.parts[partType] ?? [];
   }
+
+  /**
+   * Возвращает список { glb, imageUrl } для partType.
+   * imageUrl = /assets/images/<type>/<n>.png, если такой файл заявлен в манифесте.
+   * Если PNG нет — imageUrl = null (UI покажет иконку слота).
+   */
+  listEntries(partType: string): Array<{ glb: string; imageUrl: string | null }> {
+    const glbs = this.manifest.parts[partType] ?? [];
+    const pngs = this.manifest.images?.[partType] ?? [];
+    const pngSet = new Set(pngs);
+    return glbs.map((glb) => {
+      const base = glb.replace(/^.*\//, '').replace(/\.glb$/i, '');
+      const candidate = `${partType}/${base}.png`;
+      const imageUrl = pngSet.has(candidate) ? `${IMAGE_DIR}${candidate}` : null;
+      return { glb, imageUrl };
+    });
+  }
+
   listFolders(): string[] {
     return Object.keys(this.manifest.parts).sort();
-  }
-  hasType(partType: string): boolean {
-    return (this.manifest.parts[partType]?.length ?? 0) > 0;
   }
 
   isLoaded(path: string): boolean { return this.loaded.has(path); }

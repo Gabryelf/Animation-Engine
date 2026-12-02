@@ -3,7 +3,6 @@ import { IBodyPartConfig, BodySlot, ICharacterConfig } from '../interfaces/IChar
 
 interface PartTemplate {
   type: string;
-  mesh: IBodyPartConfig['mesh'];
   material: IBodyPartConfig['material'];
   position: IBodyPartConfig['position'];
   rotation?: IBodyPartConfig['rotation'];
@@ -15,107 +14,92 @@ const PANTS = '#2c3e50';
 const SHOES = '#1a1f2a';
 const SHIRT = '#4a90e2';
 
-const CAP = { capSegments: 6, radialSegments: 16 } as const;
+function defaultModelPath(type: string): string {
+  return `${type}/1.glb`;
+}
 
 const templates: Record<string, PartTemplate> = {
   [BodySlot.HIPS]: {
     type: 'hips',
-    mesh: { kind: 'primitive', type: 'box', params: { width: 0.42, height: 0.22, depth: 0.26 } },
     material: { color: PANTS },
     position: { x: 0, y: 1.0, z: 0 },
   },
   [BodySlot.TORSO]: {
     type: 'torso',
-    mesh: { kind: 'primitive', type: 'torso', params: { radiusTop: 0.30, radiusBottom: 0.24, height: 0.55 } },
     material: { color: SHIRT },
     position: { x: 0, y: 0.36, z: 0 },
   },
   [BodySlot.NECK]: {
     type: 'neck',
-    mesh: { kind: 'primitive', type: 'capsule', params: { radius: 0.07, length: 0.10, ...CAP } },
     material: { color: SKIN },
     position: { x: 0, y: 0.30, z: 0 },
   },
   [BodySlot.HEAD]: {
     type: 'head',
-    mesh: { kind: 'primitive', type: 'head', params: { radius: 0.21 } },
     material: { color: SKIN },
     position: { x: 0, y: 0.22, z: 0 },
-    scale: { x: 1, y: 1.15, z: 0.95 },
   },
+
   [BodySlot.LEFT_UPPER_ARM]: {
-    type: 'upper_arm',
-    mesh: { kind: 'primitive', type: 'capsule', params: { radius: 0.075, length: 0.30, ...CAP } },
+    type: 'left_upper_arm',
     material: { color: SKIN },
     position: { x: -0.32, y: 0.18, z: 0 },
-    rotation: { x: 0, y: 0, z: 0.08 },
   },
   [BodySlot.LEFT_FOREARM]: {
-    type: 'forearm',
-    mesh: { kind: 'primitive', type: 'capsule', params: { radius: 0.065, length: 0.28, ...CAP } },
+    type: 'left_forearm',
     material: { color: SKIN },
     position: { x: 0, y: -0.34, z: 0 },
   },
   [BodySlot.LEFT_HAND]: {
-    type: 'hand',
-    mesh: { kind: 'primitive', type: 'sphere', params: { radius: 0.075 } },
+    type: 'left_hand',
     material: { color: SKIN },
     position: { x: 0, y: -0.26, z: 0 },
-    scale: { x: 1, y: 0.8, z: 1.1 },
   },
+
   [BodySlot.RIGHT_UPPER_ARM]: {
-    type: 'upper_arm',
-    mesh: { kind: 'primitive', type: 'capsule', params: { radius: 0.075, length: 0.30, ...CAP } },
+    type: 'right_upper_arm',
     material: { color: SKIN },
     position: { x: 0.32, y: 0.18, z: 0 },
-    rotation: { x: 0, y: 0, z: -0.08 },
   },
   [BodySlot.RIGHT_FOREARM]: {
-    type: 'forearm',
-    mesh: { kind: 'primitive', type: 'capsule', params: { radius: 0.065, length: 0.28, ...CAP } },
+    type: 'right_forearm',
     material: { color: SKIN },
     position: { x: 0, y: -0.34, z: 0 },
   },
   [BodySlot.RIGHT_HAND]: {
-    type: 'hand',
-    mesh: { kind: 'primitive', type: 'sphere', params: { radius: 0.075 } },
+    type: 'right_hand',
     material: { color: SKIN },
     position: { x: 0, y: -0.26, z: 0 },
-    scale: { x: 1, y: 0.8, z: 1.1 },
   },
+
   [BodySlot.LEFT_THIGH]: {
-    type: 'thigh',
-    mesh: { kind: 'primitive', type: 'capsule', params: { radius: 0.095, length: 0.34, ...CAP } },
+    type: 'left_thigh',
     material: { color: PANTS },
     position: { x: -0.13, y: -0.32, z: 0 },
   },
   [BodySlot.LEFT_SHIN]: {
-    type: 'shin',
-    mesh: { kind: 'primitive', type: 'capsule', params: { radius: 0.075, length: 0.34, ...CAP } },
+    type: 'left_shin',
     material: { color: PANTS },
     position: { x: 0, y: -0.42, z: 0 },
   },
   [BodySlot.LEFT_FOOT]: {
-    type: 'foot',
-    mesh: { kind: 'primitive', type: 'box', params: { width: 0.11, height: 0.08, depth: 0.24 } },
+    type: 'left_foot',
     material: { color: SHOES },
     position: { x: 0, y: -0.20, z: 0.06 },
   },
+
   [BodySlot.RIGHT_THIGH]: {
-    type: 'thigh',
-    mesh: { kind: 'primitive', type: 'capsule', params: { radius: 0.095, length: 0.34, ...CAP } },
+    type: 'right_thigh',
     material: { color: PANTS },
     position: { x: 0.13, y: -0.32, z: 0 },
   },
   [BodySlot.RIGHT_SHIN]: {
-    type: 'shin',
-    mesh: { kind: 'primitive', type: 'capsule', params: { radius: 0.075, length: 0.34, ...CAP } },
+    type: 'right_shin',
     material: { color: PANTS },
     position: { x: 0, y: -0.42, z: 0 },
   },
   [BodySlot.RIGHT_FOOT]: {
-    type: 'foot',
-    mesh: { kind: 'primitive', type: 'box', params: { width: 0.11, height: 0.08, depth: 0.24 } },
+    type: 'right_foot',
     material: { color: SHOES },
     position: { x: 0, y: -0.20, z: 0.06 },
   },
@@ -147,11 +131,11 @@ export function makePartFromTemplate(slot: BodySlot): IBodyPartConfig | null {
     type: t.type,
     slot,
     parent: DEFAULT_PARENT[slot],
-    mesh: { ...t.mesh, params: { ...(t.mesh as any).params } } as any,
+    mesh: { kind: 'model', path: defaultModelPath(t.type) },
     material: { ...t.material },
     position: { ...t.position },
     rotation: t.rotation ? { ...t.rotation } : { x: 0, y: 0, z: 0 },
-    scale:    t.scale    ? { ...t.scale }    : { x: 1, y: 1, z: 1 },
+    scale: t.scale ? { ...t.scale } : { x: 1, y: 1, z: 1 },
   };
 }
 
