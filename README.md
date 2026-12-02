@@ -42,32 +42,6 @@ IAnimationClipData ─> AnimationMixer -> BodyPartAccessor ─> ThreeRenderer
   каждый кадр `sync(skeleton)` переносит трансформы скелета в объекты.
 - **MeshProvider** — то, что решает «примитив или модель».
 
-## Замена примитивов на модели
-
-В конфиге части поле `mesh`:
-
-```jsonc
-// примитив (как сейчас)
-{ "mesh": { "kind": "primitive", "type": "box", "params": { "width": 0.6 } } }
-
-// модель из папки /models (будущее)
-{ "mesh": { "kind": "model", "path": "knight.glb", "nodeName": "Torso" } }
-```
-
-В игре вместо `PrimitiveMeshProvider` ставишь `ModelMeshProvider`:
-
-```ts
-import { Character, ThreeRenderer, ModelMeshProvider } from '@anim/engine';
-
-const models = new ModelMeshProvider('/models/');
-await models.preload('knight.glb');           // или models.register(path, object3D)
-const character = new Character(config, new ThreeRenderer(models));
-scene.add(character.renderer.getRoot() as THREE.Object3D);
-```
-
-Пока модель не загружена, провайдер показывает красный куб-заглушку — игра не ломается.
-Скелет и анимации при этом не меняются вообще: важны только slot/parent и параметры.
-
 ## Хранение конфигов
 
 - `MemoryStorage` — по умолчанию, тесты.
