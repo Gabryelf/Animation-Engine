@@ -33,7 +33,6 @@ const SLOT_ICONS: Record<string, SlotIcon> = {
 };
 
 type Cell = { slot: BodySlot; row: number; col: number };
-
 /** Раскладка карты тела. col 1..5 — от левой руки к правой. */
 const BODY_LAYOUT: Cell[] = [
   { slot: BodySlot.HEAD, row: 0, col: 3 },
@@ -58,13 +57,13 @@ export class BodyMap {
   readonly root: HTMLElement;
   private grid: HTMLElement;
   private equipmentHost: HTMLElement;
+  private deleteBar: HTMLElement;
   private selectedLayer: CharacterLayer = 'base';
 
   constructor(private readonly state: EditorState) {
     this.root = el('div', {
       style: 'display:flex;flex-direction:column;gap:6px;padding:8px;',
     });
-
     // Переключатель слоя
     const layerTabs = el('div', { style: 'display:flex;gap:4px;' });
     for (const layer of ['base', 'equipment'] as CharacterLayer[]) {
@@ -94,6 +93,10 @@ export class BodyMap {
     this.equipmentHost = el('div', { style: 'display:none;flex-direction:column;gap:4px;' });
     this.root.appendChild(this.equipmentHost);
 
+    // Строка удаления выбранной части
+    this.deleteBar = el('div', { style: 'display:none;gap:6px;align-items:center;' });
+    this.root.appendChild(this.deleteBar);
+
     state.subscribe((kind) => { if (kind === 'structure') this.render(); });
     this.render();
   }
@@ -104,13 +107,11 @@ export class BodyMap {
   }
 
   private render() {
-    // Вкладки
     this.root.querySelectorAll<HTMLButtonElement>('button[data-layer]').forEach((b) => {
       const active = b.dataset.layer === this.selectedLayer;
       b.style.background = active ? '#2a3a5a' : '#1a1d24';
       b.style.borderColor = active ? '#3a6ec7' : '#2a2f38';
     });
-
     if (this.selectedLayer === 'base') {
       this.grid.style.display = 'grid';
       this.equipmentHost.style.display = 'none';
@@ -120,22 +121,20 @@ export class BodyMap {
       this.equipmentHost.style.display = 'flex';
       this.renderEquipment();
     }
+    this.renderDeleteBar();
   }
 
   private renderBase() {
     this.grid.innerHTML = '';
     const selected = this.state.getSelectedSlot();
     const partsBySlot = new Map(this.state.getConfig().bodyParts.map((p) => [p.slot, p]));
-
     for (const cell of BODY_LAYOUT) {
       const part = partsBySlot.get(cell.slot);
       if (!part) continue;
       const isSel = cell.slot === selected;
       const meta = SLOT_ICONS[cell.slot];
-      const iconHtml = `<i class="${meta?.icon ?? 'fa-solid fa-circle'}"></i>`;
-
       const btn = el('button', {
-        innerHTML: iconHtml,
+        innerHTML: `<i class="${meta?.icon ?? 'fa-solid fa-circle'}"></i>`,
         title: meta?.label ?? cell.slot,
         style: `
           grid-row: ${cell.row + 1};
@@ -161,7 +160,6 @@ export class BodyMap {
     this.equipmentHost.innerHTML = '';
     const partsBySlot = new Map(this.state.getConfig().bodyParts.map((p) => [p.slot, p]));
     const selected = this.state.getSelectedSlot();
-
     for (const slot of EQUIPMENT_SLOTS) {
       const part = partsBySlot.get(slot);
       const meta = SLOT_ICONS[slot];
@@ -186,7 +184,55 @@ export class BodyMap {
         if (part) this.state.selectSlot(slot);
         else this.state.addEquipmentPart(slot);
       });
+
+      // Кнопка удаления прямо в строке экипировки
+      if (part) {
+        const del = el('button', {
+          innerHTML: '<i class="fa-solid fa-trash"></i>',
+          title: `Удалить ${meta?.label ?? slot}`,
+          style: 'background:transparent;border:none;color:#c98a7a;cursor:pointer;font-size:12px;flex-shrink:0;',
+        });
+        del.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.confirmRemove(slot, meta?.label ?? slot);
+        });
+        row.appendChild(del);
+      }
       this.equipmentHost.appendChild(row);
     }
+  }
+
+  private renderDeleteBar() {
+    this.deleteBar.innerHTML = '';
+    const slot = this.state.getSelectedSlot();
+    const part = slot ? this.state.getConfig().bodyParts.find((p) => p.slot === slot) : null;
+    if (!slot || !part) {
+      this.deleteBar.style.display = 'none';
+      return;
+    }
+    this.deleteBar.style.display = 'flex';
+    const label = SLOT_ICONS[slot]?.label ?? slot;
+    const isEquipment = layerOfSlot(slot) === 'equipment';
+    const btn = el('button', {
+      innerHTML: `<i class="fa-solid fa-trash"></i> Удалить «${label}»`,
+      title: isEquipment
+        ? 'Удалить этот элемент экипировки'
+        : 'Удалить часть (потом можно вернуть кнопкой «Дополнить скелет»)',
+      style: `
+        flex:1;padding:5px 8px;border-radius:6px;cursor:pointer;font:11px system-ui;
+        border:1px solid #5a3a3a;background:#3a2428;color:#e8a9a0;
+        display:flex;align-items:center;justify-content:center;gap:6px;
+      `,
+    });
+    btn.addEventListener('click', () => this.confirmRemove(slot, label, !isEquipment));
+    this.deleteBar.appendChild(btn);
+  }
+
+  private confirmRemove(slot: BodySlot, label: string, isBase = false) {
+    const msg = isBase
+      ? `Удалить часть «${label}»? Анимации для неё будут очищены. Вернуть можно кнопкой «Дополнить скелет».`
+      : `Удалить «${label}»? Анимации для неё будут очищены.`;
+    if (!confirm(msg)) return;
+    this.state.removePart(slot);
   }
 }

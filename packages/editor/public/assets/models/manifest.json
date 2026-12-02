@@ -68,5 +68,72 @@
       "weapon/1.glb"
     ]
   },
-  "images": {}
+  "images": {
+    "accessory": [
+      "accessory/1.png"
+    ],
+    "armor": [
+      "armor/1.png"
+    ],
+    "effect": [
+      "effect/1.png"
+    ],
+    "head": [
+      "head/1.png"
+    ],
+    "helmet": [
+      "helmet/1.png"
+    ],
+    "hips": [
+      "hips/1.png"
+    ],
+    "left_foot": [
+      "left_foot/1.png"
+    ],
+    "left_forearm": [
+      "left_forearm/1.png"
+    ],
+    "left_hand": [
+      "left_hand/1.png"
+    ],
+    "left_shin": [
+      "left_shin/1.png"
+    ],
+    "left_thigh": [
+      "left_thigh/1.png"
+    ],
+    "left_upper_arm": [
+      "left_upper_arm/1.png"
+    ],
+    "neck": [
+      "neck/1.png"
+    ],
+    "right_foot": [
+      "right_foot/1.png"
+    ],
+    "right_forearm": [
+      "right_forearm/1.png"
+    ],
+    "right_hand": [
+      "right_hand/1.png"
+    ],
+    "right_shin": [
+      "right_shin/1.png"
+    ],
+    "right_thigh": [
+      "right_thigh/1.png"
+    ],
+    "right_upper_arm": [
+      "right_upper_arm/1.png"
+    ],
+    "sword": [
+      "sword/1.png"
+    ],
+    "torso": [
+      "torso/1.png"
+    ],
+    "weapon": [
+      "weapon/1.png"
+    ]
+  }
 }

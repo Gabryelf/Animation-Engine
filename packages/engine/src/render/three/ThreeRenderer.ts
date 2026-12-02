@@ -38,7 +38,7 @@ export class ThreeRenderer implements ICharacterRenderer {
   /** Порядок обработки: зависимые части — после их целей. */
   private order: BodySlot[] = [];
 
-  constructor(private readonly provider: MeshProvider) {}
+  constructor(private readonly provider: MeshProvider) { }
 
   public build(config: ICharacterConfig): void {
     this.clearObjects();
@@ -135,6 +135,52 @@ export class ThreeRenderer implements ICharacterRenderer {
       obj.scale.set(node.scale.x, node.scale.y, node.scale.z);
     }
   }
+
+  /**
+ * Локальные позиция/поворот части, при которых она окажется в заданной
+ * мировой трансформации. Используется прямым манипулятором сцены.
+ *  - follow === undefined: локал считается относительно текущего мира
+ *    родителя (обычная иерархия, масштаб родителя не влияет — плоская сцена);
+ *  - free/puppet: локал считается относительно точки спавна и rest-позы.
+ */
+  public localFromWorld(slot: BodySlot, world: THREE.Matrix4): {
+    position: THREE.Vector3;
+    quaternion: THREE.Quaternion;
+  } | null {
+    const m = this.meta.get(slot);
+    if (!m) return null;
+    const wp = new THREE.Vector3();
+    const wq = new THREE.Quaternion();
+    const ws = new THREE.Vector3();
+    world.decompose(wp, wq, ws);
+
+    if (m.follow === undefined) {
+      const dep = this.followTargetOf(m);
+      const pObj = dep ? this.objects.get(dep) : undefined;
+      if (pObj) {
+        pObj.updateWorldMatrix(true, false);
+        const pp = new THREE.Vector3();
+        const pq = new THREE.Quaternion();
+        const ps = new THREE.Vector3();
+        pObj.matrixWorld.decompose(pp, pq, ps);
+        const rel = wp.clone().sub(pp).applyQuaternion(pq.clone().invert());
+        return { position: rel, quaternion: wq.clone().premultiply(pq.clone().invert()) };
+      }
+      // Нет родителя — локал совпадает с миром.
+      return { position: wp, quaternion: wq };
+    }
+
+    // free/puppet: worldM = spawnWorld * invRestLocal * local
+    // ⇒ local = restLocal * inv(spawnWorld) * world
+    const l = m.spawnWorld.clone().invert().multiply(world);
+    const res = m.restLocal.clone().multiply(l);
+    const lp = new THREE.Vector3();
+    const lq = new THREE.Quaternion();
+    const ls = new THREE.Vector3();
+    res.decompose(lp, lq, ls);
+    return { position: lp, quaternion: lq };
+  }
+
 
   public getObject(slot: BodySlot): THREE.Object3D | undefined {
     return this.objects.get(slot);

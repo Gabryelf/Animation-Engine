@@ -7,6 +7,7 @@ import {
 } from '@anim/engine';
 import { EditorState, StateChangeKind } from '../state/EditorState';
 import { ModelCatalog } from '../configs/ModelCatalog';
+import { SceneManipulator } from './SceneManipulator';
 
 function clone<T>(v: T): T { return JSON.parse(JSON.stringify(v)); }
 
@@ -16,6 +17,7 @@ export class Viewport {
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
   readonly provider: HybridMeshProvider;
+  readonly manipulator: SceneManipulator;
   character!: Character;
 
   private clock = new THREE.Clock();
@@ -24,6 +26,10 @@ export class Viewport {
   private lastPartSnapshots = new Map<BodySlot, string>();
   private lastStructSig = new Map<BodySlot, string>();
   private selectionHelper: THREE.BoxHelper | null = null;
+  /** Пауза апдейта персонажа на время перетаскивания гизмо. */
+  private dragPaused = false;
+  /** Событие состояния, пришедшее во время паузы, — применяется после неё. */
+  private pendingSync = false;
 
   constructor(
     private readonly host: HTMLElement,
@@ -57,6 +63,10 @@ export class Viewport {
     this.scene.add(this.character.renderer.getRoot() as THREE.Object3D);
     this.snapshotParts();
 
+    // Прямой манипулятор: клик по части + гизмо Move/Rotate/Scale.
+    this.manipulator = new SceneManipulator(this, state);
+    host.appendChild(this.manipulator.root);
+
     this.unsubState = state.subscribe((kind) => this.onState(kind));
     this.unsubscribeCatalog = ModelCatalog.onChange(() => this.rebuildAll());
     void this.prefetchAll();
@@ -67,10 +77,29 @@ export class Viewport {
   }
 
   public dispose() {
+    this.manipulator?.dispose();
     this.unsubState?.();
     this.unsubscribeCatalog?.();
     this.character?.dispose();
     this.renderer.dispose();
+  }
+
+  /**
+   * Пауза на время драга гизмо. Ключевой момент: при снятии паузы
+   * отложенный синк применяется СИНХРОННО — скелет получает новые значения
+   * до первого кадра, иначе рендер откатит объект к старой позе.
+   */
+  public setDragPaused(v: boolean) {
+    this.dragPaused = v;
+    this.controls.enabled = !v;
+    if (!v) this.flushPendingSync();
+  }
+
+  private flushPendingSync() {
+    if (!this.pendingSync) return;
+    this.pendingSync = false;
+    this.syncParts();
+    this.updateSelectionHelper();
   }
 
   public playClip(id: string, fadeIn = 0.2) {
@@ -113,6 +142,12 @@ export class Viewport {
   }
 
   private onState(kind: StateChangeKind) {
+    // Во время перетаскивания гизмо не синкаем сразу: конфиг уже записан
+    // манипулятором, применим его в момент снятия паузы (flushPendingSync).
+    if (this.dragPaused) {
+      this.pendingSync = true;
+      return;
+    }
     this.syncParts();
     this.updateSelectionHelper();
     void kind;
@@ -141,7 +176,7 @@ export class Viewport {
         this.character.replacePart(clone(p) as IBodyPartConfig);
       } else {
         this.character.skeleton.applyPart(p);
-        // Обновляем rest-позу: сдвинулось смещение — сдвинулась точка спавна.
+        // Сдвинулось смещение — сдвинулась точка спавна.
         this.character.renderer.updateRest(p);
       }
     }
@@ -159,6 +194,8 @@ export class Viewport {
       this.character.getMixer().play(playing, 0);
     }
     this.snapshotParts();
+    // Объекты пересозданы — манипулятор должен перепривязать гизмо.
+    this.manipulator?.refresh();
   }
 
   private async prefetchAll(): Promise<void> {
@@ -197,7 +234,7 @@ export class Viewport {
   private animate() {
     requestAnimationFrame(() => this.animate());
     const dt = Math.min(this.clock.getDelta(), 0.1);
-    if (this.character) {
+    if (this.character && !this.dragPaused) {
       this.character.update(dt);
       this.selectionHelper?.update();
     }
